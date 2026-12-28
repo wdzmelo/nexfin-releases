@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const updater = require("./updater.cjs");
+const feedback = require("./feedback.cjs");
 const path = require("node:path");
 
 if (process.env.NEXFIN_USER_DATA) app.setPath("userData", process.env.NEXFIN_USER_DATA);
@@ -270,6 +271,7 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     lockNavigation();
     updater.setup(() => mainWindow);
+    feedback.setup();
     // O PIN é pedido a cada abertura do app: a sessão não sobrevive ao fechamento.
     try {
       await session.defaultSession.clearStorageData({ storages: ["cookies"] });

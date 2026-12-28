@@ -8,6 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/select";
 import { LAST_PAGE_KEY } from "@/components/layout/last-page-tracker";
 import { NAV_ITEMS } from "@/components/layout/nav";
+import { SUPPORT_EMAIL } from "@/lib/support";
+
+declare global {
+  interface Window {
+    nexfinFeedback?: { send: (p: { kind: "bug" | "sugestao"; title: string; body: string; tech: string }) => Promise<{ ok: boolean; error?: string; activation?: boolean }> };
+  }
+}
 
 const ISSUES_URL = "https://github.com/wdzmelo/nexfin-releases/issues/new";
 const BUG_TEMPLATE = "O que eu estava fazendo:\n\nO que eu esperava que acontecesse:\n\nO que aconteceu de fato:\n";
@@ -45,6 +52,7 @@ export function FeedbackCard() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState(BUG_TEMPLATE);
   const [tech, setTech] = useState(true);
+  const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   const label = kind === "bug" ? "Problema" : "Sugestão";
@@ -62,6 +70,32 @@ export function FeedbackCard() {
     if (k === "bug" && body.trim() === "") setBody(BUG_TEMPLATE);
     setKind(k);
     setMsg(null);
+  }
+
+  async function email() {
+    setMsg(null);
+    const bridge = window.nexfinFeedback;
+    if (!bridge) {
+      // Fora do aplicativo (navegador): abre o programa de e-mail com o texto pronto.
+      const text = await compose();
+      window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`[NexFin] ${label}: ${title.trim()}`)}&body=${encodeURIComponent(text)}`;
+      setMsg({ tone: "success", text: "Abri o seu programa de e-mail com a mensagem pronta. Clique em Enviar lá." });
+      return;
+    }
+    setSending(true);
+    try {
+      const r = await bridge.send({ kind, title: title.trim(), body: body.trim(), tech: tech ? await techInfo() : "" });
+      if (r.ok) {
+        setMsg({ tone: "success", text: `Enviado para ${SUPPORT_EMAIL}. Obrigado!` });
+        setTitle(""); setBody(kind === "bug" ? BUG_TEMPLATE : "");
+      } else {
+        setMsg({ tone: "error", text: r.error ?? "Não consegui enviar. Tente de novo." });
+      }
+    } catch {
+      setMsg({ tone: "error", text: "Não consegui enviar. Tente de novo." });
+    } finally {
+      setSending(false);
+    }
   }
 
   async function copy() {
@@ -100,10 +134,11 @@ export function FeedbackCard() {
         <input type="checkbox" className="mt-0.5" checked={tech} onChange={(e) => setTech(e.target.checked)} />
         <span>Incluir informações técnicas: versão do NexFin, versão do Windows, tela onde você estava e data e hora. Nenhum valor, conta ou lançamento seu vai junto.</span>
       </label>
-      <Alert tone="info">Não escreva valores, nomes de contas, senhas ou dados pessoais. O botão do GitHub publica o texto em um repositório público.</Alert>
+      <Alert tone="info">Não escreva valores, nomes de contas, senhas ou dados pessoais. O envio por e-mail passa por um serviço de formulários de terceiros (FormSubmit) e precisa de internet. O botão do GitHub publica o texto em um repositório público.</Alert>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={copy} disabled={!ready}>Copiar para o Claude</Button>
-        <Button variant="secondary" onClick={github} disabled={!ready}>Abrir no GitHub</Button>
+        <Button onClick={email} disabled={!ready || sending}>{sending ? "Enviando…" : "Enviar por e-mail"}</Button>
+        <Button variant="secondary" onClick={copy} disabled={!ready || sending}>Copiar para o Claude</Button>
+        <Button variant="secondary" onClick={github} disabled={!ready || sending}>Abrir no GitHub</Button>
         <Button variant="ghost" onClick={() => { setOpen(false); setMsg(null); }}>Fechar</Button>
       </div>
       {!ready ? <p className="text-xs text-slate">Preencha o título e a descrição para enviar.</p> : null}

@@ -12,3 +12,8 @@ contextBridge.exposeInMainWorld("nexfinUpdater", {
     return () => ipcRenderer.removeListener("nexfin:update-progress", fn);
   },
 });
+
+// Envio de sugestões/relatórios por e-mail (o destino é fixo no processo principal).
+contextBridge.exposeInMainWorld("nexfinFeedback", {
+  send: (payload) => ipcRenderer.invoke("nexfin:feedback-send", payload),
+});

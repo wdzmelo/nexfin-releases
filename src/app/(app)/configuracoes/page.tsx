@@ -60,7 +60,7 @@ export default async function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Ajuda e sugestões</CardTitle>
-            <CardDescription>Encontrou um problema ou tem uma ideia? Escreva aqui e envie. O NexFin não manda nada sozinho: você copia a mensagem ou abre no GitHub.</CardDescription>
+            <CardDescription>Encontrou um problema ou tem uma ideia? Escreva aqui e envie por e-mail, direto do app. O NexFin só envia quando você clica, e nunca manda seus dados financeiros.</CardDescription>
           </CardHeader>
           <CardContent>
             <FeedbackCard />
