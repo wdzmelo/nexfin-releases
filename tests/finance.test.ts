@@ -12,6 +12,8 @@ import {
   deleteTransaction, registerPayment, setTransactionPaid, stopRecurrence, updateTransaction,
 } from "@/server/finance/transactions";
 import { createTransfer, listTransfers } from "@/server/finance/transfers";
+import { cancelPlan, createPlan, deleteMovement, ensureInvestmentPlans, listMovements, listPlans } from "@/server/finance/investments";
+import { addMonthsClamped } from "@/lib/dates";
 import { cashflow, dashboard, dre, patrimony } from "@/server/finance/reports";
 import { deleteBudget, listBudgets, updateBudget, upsertBudget } from "@/server/finance/planning";
 import { addLiabilityBalance, addMovement, addValuation, createAsset, createLiability, deleteAsset, deleteLiability, listLiabilities, updateLiability, listAssets, updateAsset } from "@/server/finance/investments";
@@ -674,5 +676,91 @@ describe("arquivar e desarquivar", () => {
     expect(JSON.stringify(d)).toContain("12300");
     await setCategoryArchived(db, ws, c, false);
     expect((await listCategories(db, ws)).some((x) => x.id === c)).toBe(true);
+  });
+});
+
+
+describe("aporte e resgate como transferência (conta ↔ investimento)", () => {
+  it("aporte tira o valor da conta, resgate devolve, e nada disso vira despesa ou muda o patrimônio", async () => {
+    const a = await acc("Aporte", 100_000);
+    const inv = await createAsset(db, ws, { name: "Caixinha A", class: "fixed_income", context: "personal" });
+    const before = await patrimony(db, ws, "personal");
+    const dashBefore = await dashboard(db, ws, "personal", month);
+    await addMovement(db, ws, inv, { kind: "contribution", amount: 30_000, date: today, accountId: a });
+    expect(await balance(a)).toBe(70_000);
+    const mid = await patrimony(db, ws, "personal");
+    expect(mid.netWorth).toBe(before.netWorth); // o dinheiro só mudou de lugar
+    expect(mid.accounts - before.accounts).toBe(-30_000);
+    expect(mid.investments - before.investments).toBe(30_000);
+    await addMovement(db, ws, inv, { kind: "withdrawal", amount: 10_000, date: today, accountId: a });
+    expect(await balance(a)).toBe(80_000);
+    const dashAfter = await dashboard(db, ws, "personal", month);
+    expect(dashAfter.expenseMonth).toBe(dashBefore.expenseMonth);
+    expect(dashAfter.incomeMonth).toBe(dashBefore.incomeMonth);
+    const moves = (await accountMovements(db, ws, [a])).get(a)!;
+    expect(moves.map((m) => m.description)).toEqual(expect.arrayContaining(["Aporte em Caixinha A", "Resgate de Caixinha A"]));
+  });
+
+  it("movimento sem conta (registro antigo) não mexe em nenhum saldo", async () => {
+    const a = await acc("Antigo", 50_000);
+    const inv = await createAsset(db, ws, { name: "Caixinha B", class: "fixed_income", context: "personal" });
+    await addMovement(db, ws, inv, { kind: "contribution", amount: 20_000, date: today });
+    expect(await balance(a)).toBe(50_000);
+  });
+
+  it("recusa data futura com conta, conta arquivada e rendimento com conta", async () => {
+    const a = await acc("Regras", 10_000);
+    const inv = await createAsset(db, ws, { name: "Caixinha C", class: "fixed_income", context: "personal" });
+    await expect(addMovement(db, ws, inv, { kind: "contribution", amount: 100, date: addDays(today, 3), accountId: a })).rejects.toThrow(/data futura/);
+    await expect(addMovement(db, ws, inv, { kind: "yield", amount: 100, date: today, accountId: a })).rejects.toThrow(/Rendimento/);
+    await setAccountArchived(db, ws, a, true);
+    await expect(addMovement(db, ws, inv, { kind: "contribution", amount: 100, date: today, accountId: a })).rejects.toThrow(/arquivada/);
+  });
+
+  it("com avaliação informada, aportes feitos depois dela somam ao valor atual", async () => {
+    const a = await acc("Avaliada", 100_000);
+    const inv = await createAsset(db, ws, { name: "Caixinha D", class: "fixed_income", context: "personal" });
+    await addValuation(db, ws, inv, addDays(today, -5), 50_000);
+    await addMovement(db, ws, inv, { kind: "contribution", amount: 10_000, date: today, accountId: a });
+    const row = (await listAssets(db, ws, "personal", "investments")).find((x) => x.id === inv)!;
+    expect(row.currentValue).toBe(60_000);
+    const p = await patrimony(db, ws, "personal");
+    const pBefore = await patrimony(db, ws, "personal", addDays(today, -1));
+    expect(p.investments - pBefore.investments).toBeGreaterThanOrEqual(10_000);
+  });
+
+  it("aporte mensal automático: gera os meses vencidos, não duplica, respeita exclusão e cancelamento", async () => {
+    const a = await acc("Mensal", 1_000_000);
+    const inv = await createAsset(db, ws, { name: "Caixinha E", class: "fixed_income", context: "personal" });
+    const start = addMonthsClamped(today, -3);
+    await createPlan(db, ws, inv, { accountId: a, amount: 20_000, startOn: start, months: 5 });
+    // createPlan já gera o que venceu: 4 aportes (hoje − 3 meses, −2, −1 e hoje)
+    expect((await listMovements(db, ws, inv)).length).toBe(4);
+    expect(await balance(a)).toBe(1_000_000 - 4 * 20_000);
+    expect(await ensureInvestmentPlans(db, ws, today)).toBe(0); // abrir o app de novo não duplica
+
+    const first = (await listMovements(db, ws, inv)).find((m) => m.date === start)!;
+    expect(first.automatic).toBe(true);
+    await deleteMovement(db, ws, first.id); // excluir à mão: não volta
+    expect(await ensureInvestmentPlans(db, ws, today)).toBe(0);
+    expect((await listMovements(db, ws, inv)).length).toBe(3);
+    expect(await balance(a)).toBe(1_000_000 - 3 * 20_000);
+
+    // no futuro (daqui a 2 meses) o plano de 5 meses tem só mais 1 aporte (o 5º), nunca passa de 5
+    const later = addMonthsClamped(today, 2);
+    expect(await ensureInvestmentPlans(db, ws, later)).toBe(1);
+    const plan = (await listPlans(db, ws, [inv])).get(inv)![0];
+    expect(plan.months).toBe(5);
+    await cancelPlan(db, ws, plan.id);
+    expect(await ensureInvestmentPlans(db, ws, addMonthsClamped(today, 12))).toBe(0);
+    expect((await listPlans(db, ws, [inv])).get(inv) ?? []).toEqual([]);
+  });
+
+  it("aporte mensal do dia 31 cai no último dia dos meses curtos sem derivar", async () => {
+    const a = await acc("Dia31", 500_000);
+    const inv = await createAsset(db, ws, { name: "Caixinha F", class: "fixed_income", context: "personal" });
+    await createPlan(db, ws, inv, { accountId: a, amount: 1_000, startOn: "2024-01-31", months: 4 });
+    const dates = (await listMovements(db, ws, inv)).map((m) => m.date).sort();
+    expect(dates).toEqual(["2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30"]);
   });
 });

@@ -12,7 +12,8 @@ import { getFinanceContext, requireWorkspace } from "@/lib/auth/dal";
 import { getDb } from "@/server/db";
 import { ACCOUNT_TYPE_LABELS, accountLinks, accountMovements, listAccounts, type MovementKind } from "@/server/finance/accounts";
 import { formatBRL } from "@/lib/money";
-import { formatDateBR } from "@/lib/dates";
+import { formatDateBR, todayISO } from "@/lib/dates";
+import { ensureInvestmentPlans } from "@/server/finance/investments";
 import { Fragment } from "react";
 import { archiveAccount, reconcileAccount, removeAccount, saveAccount } from "@/features/finance/actions-core";
 import { reais } from "@/features/finance/forms";
@@ -33,6 +34,7 @@ const TYPE_OPTIONS = Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) =>
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ arquivadas?: string }> }) {
   const [{ workspaceId: ws }, ctx, sp] = await Promise.all([requireWorkspace(), getFinanceContext(), searchParams]);
   const showArchived = sp.arquivadas === "1";
+  await ensureInvestmentPlans(await getDb(), ws, todayISO());
   const accounts = await listAccounts(await getDb(), ws, ctx, { includeArchived: showArchived });
   const movements = await accountMovements(await getDb(), ws, accounts.map((a) => a.id));
   const links = await accountLinks(await getDb(), ws, accounts.map((a) => a.id));

@@ -1,4 +1,4 @@
-import { isValidISODate, todayISO } from "@/lib/dates";
+import { addMonthsClamped, isValidISODate, todayISO } from "@/lib/dates";
 import type { Cents } from "@/lib/money";
 import { DomainError, ctxCond, dec, fromDec, resolveCompany, type Q, type RealContext, type ViewContext } from "./common";
 
@@ -40,6 +40,9 @@ export async function listAssets(q: Q, ws: string, ctx: ViewContext, kind: "inve
     `select a.id, a.name, a.class::text as class, a.context::text as context, co.name as company_name, a.acquired_on, a.notes,
             coalesce((select sum(case m.kind when 'contribution' then m.amount when 'withdrawal' then -m.amount else 0 end) from investment_movements m where m.asset_id=a.id),0)::text as net,
             coalesce((select sum(m.amount) from investment_movements m where m.asset_id=a.id and m.kind='yield'),0)::text as yield,
+            coalesce((select sum(case m.kind when 'withdrawal' then -m.amount else m.amount end) from investment_movements m
+                       where m.asset_id=a.id and m.account_id is not null
+                         and m.occurred_on > coalesce((select max(v.valued_on) from asset_valuations v where v.asset_id=a.id), date '0001-01-01')),0)::text as after_val,
             (select v.value from asset_valuations v where v.asset_id=a.id order by v.valued_on desc limit 1)::text as val,
             (select v.valued_on from asset_valuations v where v.asset_id=a.id order by v.valued_on desc limit 1) as val_on
        from assets a left join companies co on co.id=a.company_id
@@ -49,7 +52,7 @@ export async function listAssets(q: Q, ws: string, ctx: ViewContext, kind: "inve
   return r.rows.map((x) => {
     const net = fromDec(x.net), yld = fromDec(x.yield);
     const hasValuation = x.val != null;
-    const current = hasValuation ? fromDec(x.val) : net + yld;
+    const current = hasValuation ? fromDec(x.val) + fromDec(x.after_val) : net + yld;
     return {
       id: x.id as string, name: x.name as string, class: x.class as AssetClass, context: x.context as RealContext, companyName: x.company_name,
       acquiredOn: x.acquired_on, netContributed: net, reportedYield: yld, currentValue: current, valuedOn: x.val_on, hasValuation, result: current - net, notes: x.notes,
@@ -97,22 +100,118 @@ export async function addValuation(q: Q, ws: string, assetId: string, date: stri
 }
 
 export type MovementKind = "contribution" | "withdrawal" | "yield";
-export async function addMovement(q: Q, ws: string, assetId: string, input: { kind: MovementKind; amount: Cents; date: string; notes?: string | null }): Promise<void> {
+
+/**
+ * Aporte e resgate. Com `accountId`, funcionam como transferência: o aporte tira o valor do saldo da conta
+ * e o resgate devolve (não são receita nem despesa). Sem conta, só registram o movimento no investimento.
+ */
+export async function addMovement(q: Q, ws: string, assetId: string, input: { kind: MovementKind; amount: Cents; date: string; notes?: string | null; accountId?: string | null }): Promise<void> {
   if (!isValidISODate(input.date)) throw new DomainError("Data inválida.");
   if (input.amount <= 0) throw new DomainError("O valor deve ser maior que zero.");
   const ok = await q.query("select 1 from assets where workspace_id=$1 and id=$2", [ws, assetId]);
   if (!ok.rows.length) throw new DomainError("Ativo não encontrado.");
-  await q.query("insert into investment_movements (workspace_id, asset_id, kind, amount, occurred_on, notes) values ($1,$2,$3,$4,$5,$6)", [ws, assetId, input.kind, dec(input.amount), input.date, input.notes || null]);
+  const accountId = input.accountId || null;
+  if (accountId) {
+    if (input.kind === "yield") throw new DomainError("Rendimento não mexe em conta: deixe a conta em branco.");
+    const acc = await q.query("select 1 from accounts where workspace_id=$1 and id=$2 and archived_at is null", [ws, accountId]);
+    if (!acc.rows.length) throw new DomainError("Conta não encontrada ou arquivada.");
+    if (input.date > todayISO()) throw new DomainError("Aporte ou resgate com conta não pode ter data futura. Para aportes todo mês, use o aporte mensal automático.");
+  }
+  await q.query(
+    "insert into investment_movements (workspace_id, asset_id, kind, amount, occurred_on, account_id, notes) values ($1,$2,$3,$4,$5,$6,$7)",
+    [ws, assetId, input.kind, dec(input.amount), input.date, accountId, input.notes || null],
+  );
 }
 
-export type MovementRow = { id: string; kind: MovementKind; amount: Cents; date: string; notes: string | null };
+export type MovementRow = { id: string; kind: MovementKind; amount: Cents; date: string; notes: string | null; accountName: string | null; automatic: boolean };
 export async function listMovements(q: Q, ws: string, assetId: string): Promise<MovementRow[]> {
-  const r = await q.query<Record<string, string | null>>("select id, kind::text as kind, amount::text, occurred_on, notes from investment_movements where workspace_id=$1 and asset_id=$2 order by occurred_on desc, created_at desc", [ws, assetId]);
-  return r.rows.map((x) => ({ id: x.id as string, kind: x.kind as MovementKind, amount: fromDec(x.amount), date: x.occurred_on as string, notes: x.notes }));
+  const r = await q.query<Record<string, string | null>>(
+    `select m.id, m.kind::text as kind, m.amount::text, m.occurred_on, m.notes, a.name as account_name, m.plan_id
+       from investment_movements m left join accounts a on a.id=m.account_id
+      where m.workspace_id=$1 and m.asset_id=$2 order by m.occurred_on desc, m.created_at desc`,
+    [ws, assetId],
+  );
+  return r.rows.map((x) => ({ id: x.id as string, kind: x.kind as MovementKind, amount: fromDec(x.amount), date: x.occurred_on as string, notes: x.notes, accountName: x.account_name, automatic: x.plan_id != null }));
 }
 
+/** Excluir um aporte automático não o recria: a data fica guardada no plano. */
 export async function deleteMovement(q: Q, ws: string, id: string): Promise<void> {
+  const m = await q.query<{ plan_id: string | null; occurred_on: string }>("select plan_id, occurred_on from investment_movements where workspace_id=$1 and id=$2", [ws, id]);
+  const row = m.rows[0];
+  if (row?.plan_id) {
+    await q.query("update investment_plans set skipped_dates = array_append(skipped_dates, $3::date) where workspace_id=$1 and id=$2", [ws, row.plan_id, row.occurred_on]);
+  }
   await q.query("delete from investment_movements where workspace_id=$1 and id=$2", [ws, id]);
+}
+
+// ───────────── Aporte mensal automático ─────────────
+
+export type PlanRow = { id: string; assetId: string; accountName: string; amount: Cents; startOn: string; months: number | null; done: number };
+
+export async function createPlan(q: Q, ws: string, assetId: string, input: { accountId: string; amount: Cents; startOn: string; months?: number | null }): Promise<void> {
+  if (!isValidISODate(input.startOn)) throw new DomainError("Data inicial inválida.");
+  if (input.amount <= 0) throw new DomainError("O valor deve ser maior que zero.");
+  if (input.months != null && (input.months < 1 || input.months > 600)) throw new DomainError("Quantidade de meses: de 1 a 600.");
+  const ok = await q.query("select 1 from assets where workspace_id=$1 and id=$2 and archived_at is null", [ws, assetId]);
+  if (!ok.rows.length) throw new DomainError("Investimento não encontrado.");
+  const acc = await q.query("select 1 from accounts where workspace_id=$1 and id=$2 and archived_at is null", [ws, input.accountId]);
+  if (!acc.rows.length) throw new DomainError("Conta não encontrada ou arquivada.");
+  await q.query(
+    "insert into investment_plans (workspace_id, asset_id, account_id, amount, start_on, months) values ($1,$2,$3,$4,$5,$6)",
+    [ws, assetId, input.accountId, dec(input.amount), input.startOn, input.months ?? null],
+  );
+  await ensureInvestmentPlans(q, ws, todayISO());
+}
+
+export async function listPlans(q: Q, ws: string, assetIds: string[]): Promise<Map<string, PlanRow[]>> {
+  const out = new Map<string, PlanRow[]>();
+  if (assetIds.length === 0) return out;
+  const r = await q.query<Record<string, string | null>>(
+    `select p.id, p.asset_id, a.name as account_name, p.amount::text, p.start_on, p.months,
+            (select count(*) from investment_movements m where m.plan_id=p.id)::text as done
+       from investment_plans p join accounts a on a.id=p.account_id
+      where p.workspace_id=$1 and p.active and p.asset_id = any($2::uuid[]) order by p.created_at`,
+    [ws, assetIds],
+  );
+  for (const x of r.rows) {
+    const list = out.get(x.asset_id as string) ?? [];
+    list.push({ id: x.id as string, assetId: x.asset_id as string, accountName: x.account_name as string, amount: fromDec(x.amount), startOn: x.start_on as string, months: x.months == null ? null : Number(x.months), done: Number(x.done) });
+    out.set(x.asset_id as string, list);
+  }
+  return out;
+}
+
+/** Cancela só os aportes futuros; os já feitos continuam. */
+export async function cancelPlan(q: Q, ws: string, id: string): Promise<void> {
+  await q.query("update investment_plans set active=false where workspace_id=$1 and id=$2", [ws, id]);
+}
+
+/**
+ * Gera os aportes mensais que já venceram (até `until`). A data de cada um é calculada a partir do dia
+ * inicial (`addMonthsClamped`), então um plano do dia 31 cai no último dia dos meses curtos sem "derivar".
+ * Datas excluídas à mão (skipped_dates) não voltam. Chamado quando as telas abrem.
+ */
+export async function ensureInvestmentPlans(q: Q, ws: string, until: string): Promise<number> {
+  const plans = await q.query<{ id: string; asset_id: string; account_id: string; amount: string; start_on: string; months: number | null; skipped: string[] | null }>(
+    "select id, asset_id, account_id, amount::text, start_on, months, skipped_dates::text[] as skipped from investment_plans where workspace_id=$1 and active",
+    [ws],
+  );
+  let created = 0;
+  for (const p of plans.rows) {
+    const skipped = new Set(p.skipped ?? []);
+    for (let k = 0; p.months == null || k < p.months; k++) {
+      const date = addMonthsClamped(p.start_on, k);
+      if (date > until) break;
+      if (skipped.has(date)) continue;
+      const r = await q.query(
+        `insert into investment_movements (workspace_id, asset_id, kind, amount, occurred_on, account_id, plan_id, notes)
+         values ($1,$2,'contribution',$3,$4,$5,$6,'Aporte mensal automático') on conflict (plan_id, occurred_on) where plan_id is not null do nothing`,
+        [ws, p.asset_id, p.amount, date, p.account_id, p.id],
+      );
+      created += r.affectedRows ?? 0;
+    }
+  }
+  return created;
 }
 
 export type LiabilityRow = { id: string; name: string; context: RealContext; companyName: string | null; original: Cents; current: Cents; balanceOn: string | null; contractedOn: string | null; notes: string | null };

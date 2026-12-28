@@ -145,6 +145,11 @@ export async function accountMovements(q: Q, ws: string, accountIds: string[], l
        union all
        select tr.from_account_id, tr.transferred_on::text, 'transfer_out', coalesce(nullif(tr.description,''), 'Transferência enviada'), tr.amount::text, tr.created_at
          from transfers tr where tr.workspace_id=$1 and tr.from_account_id = any($2::uuid[])
+       union all
+       select m.account_id, m.occurred_on::text, case when m.kind = 'withdrawal' then 'transfer_in' else 'transfer_out' end,
+              case when m.kind = 'withdrawal' then 'Resgate de ' else 'Aporte em ' end || ia.name, m.amount::text, m.created_at
+         from investment_movements m join assets ia on ia.id = m.asset_id
+        where m.workspace_id=$1 and m.account_id = any($2::uuid[])
      ) m order by date desc, ord desc`,
     [ws, accountIds],
   );

@@ -12,6 +12,7 @@ import { PrintButton } from "@/components/form/print-button";
 import { DreTable } from "@/features/finance/components/dre-table";
 import { getFinanceContext, requireWorkspace } from "@/lib/auth/dal";
 import { getDb } from "@/server/db";
+import { ensureInvestmentPlans } from "@/server/finance/investments";
 import { buildReport, defaultPeriod, REPORT_TYPES, type ReportType } from "@/server/finance/export";
 import { cashflow } from "@/server/finance/reports";
 import { ensureRecurrences, RECURRENCE_HORIZON_DAYS } from "@/server/finance/transactions";
@@ -30,6 +31,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const from = sp.de && isValidISODate(sp.de) ? sp.de : def.from;
   const to = sp.ate && isValidISODate(sp.ate) ? sp.ate : def.to;
   const db = await getDb();
+  await ensureInvestmentPlans(db, ws, todayISO());
   await ensureRecurrences(db, ws, null, addDays(todayISO(), RECURRENCE_HORIZON_DAYS));
   const table = await buildReport(db, ws, ctx, tipo, from, to, 6);
   const flow = tipo === "fluxo" ? await cashflow(db, ws, ctx, firstDayOfMonth(from), 6) : null;

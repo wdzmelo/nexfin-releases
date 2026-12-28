@@ -9,6 +9,7 @@ import { ConfirmAction } from "@/components/form/confirm-action";
 import { LineSeriesChart } from "@/components/charts/charts";
 import { getFinanceContext, requireWorkspace } from "@/lib/auth/dal";
 import { getDb } from "@/server/db";
+import { ensureInvestmentPlans } from "@/server/finance/investments";
 import { ACCOUNT_TYPE_LABELS, listAccounts } from "@/server/finance/accounts";
 import { listCards } from "@/server/finance/cards";
 import { ASSET_CLASS_LABELS, listAssets, listLiabilities } from "@/server/finance/investments";
@@ -24,6 +25,7 @@ export const metadata: Metadata = { title: "Patrimônio" };
 export default async function PatrimonyPage() {
   const [{ workspaceId: ws }, ctx] = await Promise.all([requireWorkspace(), getFinanceContext()]);
   const db = await getDb();
+  await ensureInvestmentPlans(db, ws, todayISO());
   const [p, evolution, goods, liabilities, accounts, investments, cards] = await Promise.all([
     patrimony(db, ws, ctx), patrimonyEvolution(db, ws, ctx, 12), listAssets(db, ws, ctx, "goods"), listLiabilities(db, ws, ctx),
     listAccounts(db, ws, ctx, { includeArchived: true }), listAssets(db, ws, ctx, "investments"), listCards(db, ws, ctx, true),

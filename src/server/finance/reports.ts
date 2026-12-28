@@ -77,6 +77,9 @@ export async function balanceAsOf(q: Q, ws: string, ctx: ViewContext, date: stri
                   where t.workspace_id=$1 and t.card_id is null and t.canceled_at is null and t.paid_on <= $2 ${ctxCond(ctx, "a")}), 0)
      + coalesce((select sum(-p.amount) from payments p join accounts a on a.id=p.account_id
                   where p.workspace_id=$1 and p.invoice_id is not null and p.paid_on <= $2 ${ctxCond(ctx, "a")}), 0)
+     + coalesce((select sum(case m.kind when 'withdrawal' then m.amount else -m.amount end)
+                   from investment_movements m join accounts a on a.id=m.account_id
+                  where m.workspace_id=$1 and m.occurred_on <= $2 ${ctxCond(ctx, "a")}), 0)
      + coalesce((select sum(case when ta.id is not null then tr.amount else 0 end) - sum(case when fa.id is not null then tr.amount else 0 end)
                    from transfers tr
                    left join accounts ta on ta.id=tr.to_account_id ${ctx === "consolidated" ? "" : `and ta.context='${ctx}'`}
@@ -108,6 +111,9 @@ export async function cashflow(q: Q, ws: string, ctx: ViewContext, fromMonth: st
         union all
         select p.paid_on, 'out', p.amount from payments p join accounts a on a.id = p.account_id
          where p.workspace_id=$1 and p.invoice_id is not null ${ctxCond(ctx, "a")}
+        union all
+        select m.occurred_on, case when m.kind = 'withdrawal' then 'in' else 'out' end, m.amount from investment_movements m join accounts a on a.id = m.account_id
+         where m.workspace_id=$1 ${ctxCond(ctx, "a")}
      ) x where d between $2 and $3 group by 1, 2`,
     [ws, start, end, today],
   );
@@ -161,7 +167,9 @@ export type Patrimony = { asOf: string; accounts: Cents; investments: Cents; oth
 async function assetValues(q: Q, ws: string, ctx: ViewContext, asOf: string): Promise<{ investments: Cents; other: Cents }> {
   const r = await q.query<{ class: string; value: string }>(
     `select a.class::text as class, coalesce(
-        (select v.value from asset_valuations v where v.asset_id = a.id and v.valued_on <= $2 order by v.valued_on desc limit 1),
+        (select v.value + coalesce((select sum(case m.kind when 'withdrawal' then -m.amount else m.amount end) from investment_movements m
+                                     where m.asset_id = a.id and m.account_id is not null and m.occurred_on > v.valued_on and m.occurred_on <= $2), 0)
+           from asset_valuations v where v.asset_id = a.id and v.valued_on <= $2 order by v.valued_on desc limit 1),
         (select sum(case m.kind when 'withdrawal' then -m.amount else m.amount end) from investment_movements m where m.asset_id = a.id and m.occurred_on <= $2),
         0)::text as value
        from assets a where a.workspace_id=$1 and a.archived_at is null ${ctxCond(ctx, "a")}`,

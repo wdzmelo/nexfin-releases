@@ -15,6 +15,8 @@ transferência fora do resultado, cartão × fatura, dashboard, DRE, exportaçõ
 Migração testada sobre dados criados pela 0.1.0 (coluna da chave de recuperação removida, dados mantidos).
 
 ## Mudanças após a Fase 5
+
+- **0.9.0 — aporte como transferência + aporte mensal automático.** Aporte em investimento passa a **tirar o valor de uma conta** e resgate **devolve** (não entram em receita/despesa; o patrimônio total não muda, o dinheiro só muda de lugar). Movimentos antigos, sem conta, continuam sem mexer em nenhum saldo. Novo **aporte mensal automático** (`investment_plans`): conta, valor, primeiro aporte e quantidade de meses (vazio = até cancelar); os aportes vencidos são lançados quando o app abre (Dashboard, Contas, Investimentos, Patrimônio, Relatórios), sem duplicar; excluir um aporte automático não o recria; cancelar o plano mantém os já feitos. Com avaliação informada, aportes/resgates com conta feitos em data posterior à avaliação somam ao valor atual. O fluxo de caixa realizado conta aporte como saída e resgate como entrada. Aportes com conta não aceitam data futura. Migration `20261228000001_aporte_conta.sql`. Testes: 156; roteiro no navegador: 49/49.
 - Ambiente empresarial removido da interface (0.3.0): 15 módulos, sem seletor Pessoal/Empresarial, sem empresas e centros de custo.
 - Fonte única Inter em todo o app.
 - 0.3.1: excluir lançamento (um ou a série inteira de parcelas/recorrência); "Estornar baixa" removido; recorrência "todo mês" pede "Por quantos meses?" (2–120) e cria todas as ocorrências de uma vez. Editar/excluir de contas e categorias (bloqueado se em uso; arquivar continua).

@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { CategoryPie, IncomeExpenseChart } from "@/components/charts/charts";
 import { getFinanceContext, requireWorkspace } from "@/lib/auth/dal";
 import { getDb } from "@/server/db";
+import { ensureInvestmentPlans } from "@/server/finance/investments";
 import { dashboard, patrimonyEvolution } from "@/server/finance/reports";
 import { listBudgets } from "@/server/finance/planning";
 import { ensureRecurrences, RECURRENCE_HORIZON_DAYS } from "@/server/finance/transactions";
@@ -28,6 +29,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const from = sp.de && isValidISODate(sp.de) ? sp.de : firstDayOfMonth(today);
   const to = sp.ate && isValidISODate(sp.ate) && sp.ate >= from ? sp.ate : sp.de && isValidISODate(sp.de) ? from : lastDayOfMonth(today);
   const db = await getDb();
+  await ensureInvestmentPlans(db, ws, todayISO());
   await ensureRecurrences(db, ws, null, addDays(todayISO(), RECURRENCE_HORIZON_DAYS));
   const [d, budgets, evolution] = await Promise.all([dashboard(db, ws, ctx, { from, to }), listBudgets(db, ws, ctx, todayISO()), patrimonyEvolution(db, ws, ctx, 2)]);
   const empty = d.accountCount === 0 && d.transactionCount === 0;

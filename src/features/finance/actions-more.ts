@@ -4,8 +4,9 @@ import { z } from "zod";
 import { mutate } from "@/features/shared/safe";
 import { context, dateInput, idOptional, idRequired, intInput, nonNegativeMoney, positiveMoney, textOptional, textRequired } from "@/features/shared/zod";
 import { createCard, deleteCard, setCardArchived, updateCard } from "@/server/finance/cards";
+import { DomainError } from "@/server/finance/common";
 import { copyBudgetsFromPreviousMonth, deleteBudget, updateBudget, upsertBudget } from "@/server/finance/planning";
-import { addLiabilityBalance, addMovement, addValuation, archiveAsset, archiveLiability, createAsset, createLiability, deleteAsset, deleteLiability, deleteMovement, updateAsset, updateLiability } from "@/server/finance/investments";
+import { addLiabilityBalance, addMovement, addValuation, archiveAsset, archiveLiability, cancelPlan, createAsset, createPlan, createLiability, deleteAsset, deleteLiability, deleteMovement, updateAsset, updateLiability } from "@/server/finance/investments";
 
 type Values = Record<string, string>;
 
@@ -99,10 +100,26 @@ export async function saveValuation(assetId: string, values: Values) {
 }
 export async function saveMovement(assetId: string, values: Values) {
   return mutate(async (tx, { ws }) => {
-    const v = z.object({ kind: z.enum(["contribution", "withdrawal", "yield"], { error: "Escolha o tipo." }), amount: positiveMoney, date: dateInput, notes: textOptional(300) }).parse(values);
-    await addMovement(tx, ws, assetId, v);
-    return "Movimento registrado.";
+    const v = z.object({ kind: z.enum(["contribution", "withdrawal", "yield"], { error: "Escolha o tipo." }), accountId: idOptional, amount: positiveMoney, date: dateInput, notes: textOptional(300) }).parse(values);
+    if (v.kind !== "yield" && !v.accountId) throw new DomainError("Escolha a conta: o aporte sai dela e o resgate volta para ela.");
+    await addMovement(tx, ws, assetId, { ...v, accountId: v.kind === "yield" ? null : v.accountId });
+    return v.kind === "contribution" ? "Aporte registrado: o valor saiu da conta." : v.kind === "withdrawal" ? "Resgate registrado: o valor voltou para a conta." : "Rendimento registrado.";
   });
+}
+export async function savePlan(assetId: string, values: Values) {
+  return mutate(async (tx, { ws }) => {
+    const v = z.object({
+      accountId: idRequired("Escolha a conta de onde sai o aporte."),
+      amount: positiveMoney,
+      startOn: dateInput,
+      months: z.string().trim().optional().transform((x) => (x ? x : null)).refine((x) => x === null || /^\d+$/.test(x), "Quantidade de meses inválida.").transform((x) => (x === null ? null : Number(x))),
+    }).parse(values);
+    await createPlan(tx, ws, assetId, v);
+    return "Aporte mensal automático criado.";
+  });
+}
+export async function removePlan(id: string) {
+  return mutate(async (tx, { ws }) => { await cancelPlan(tx, ws, id); return "Aporte mensal cancelado. Os aportes já feitos continuam."; });
 }
 export async function removeMovement(id: string) {
   return mutate(async (tx, { ws }) => deleteMovement(tx, ws, id));
