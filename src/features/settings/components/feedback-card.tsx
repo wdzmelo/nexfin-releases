@@ -16,7 +16,6 @@ declare global {
   }
 }
 
-const ISSUES_URL = "https://github.com/wdzmelo/nexfin-releases/issues/new";
 const BUG_TEMPLATE = "O que eu estava fazendo:\n\nO que eu esperava que acontecesse:\n\nO que aconteceu de fato:\n";
 
 type Kind = "bug" | "sugestao";
@@ -32,18 +31,6 @@ async function techInfo(): Promise<string> {
   const where = page ? `${item?.label ?? "outra tela"} (${page})` : "não registrada";
   const now = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
   return `NexFin ${version} · ${win} · tela anterior: ${where} · ${now}`;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(text); return true; } catch {}
-  try {
-    const t = document.createElement("textarea");
-    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
-    document.body.appendChild(t); t.select();
-    const ok = document.execCommand("copy");
-    t.remove();
-    return ok;
-  } catch { return false; }
 }
 
 export function FeedbackCard() {
@@ -98,18 +85,6 @@ export function FeedbackCard() {
     }
   }
 
-  async function copy() {
-    const ok = await copyText(await compose());
-    setMsg(ok ? { tone: "success", text: "Copiado. Cole a mensagem na conversa com o Claude." } : { tone: "error", text: "Não consegui copiar. Selecione o texto da descrição e copie manualmente." });
-  }
-
-  async function github() {
-    const text = await compose();
-    const params = new URLSearchParams({ title: `[${label}] ${title.trim()}`, body: text.split("\n\n").slice(1).join("\n\n").slice(0, 4000), labels: kind === "bug" ? "bug" : "enhancement" });
-    window.open(`${ISSUES_URL}?${params.toString()}`, "_blank", "noopener");
-    setMsg({ tone: "success", text: "Abri a página do GitHub no navegador. Revise o texto e clique em “Submit new issue”." });
-  }
-
   if (!open) {
     return <Button variant="secondary" onClick={() => setOpen(true)}>Enviar sugestão ou relatar problema</Button>;
   }
@@ -134,12 +109,10 @@ export function FeedbackCard() {
         <input type="checkbox" className="mt-0.5" checked={tech} onChange={(e) => setTech(e.target.checked)} />
         <span>Incluir informações técnicas: versão do NexFin, versão do Windows, tela onde você estava e data e hora. Nenhum valor, conta ou lançamento seu vai junto.</span>
       </label>
-      <Alert tone="info">Não escreva valores, nomes de contas, senhas ou dados pessoais. O envio por e-mail passa por um serviço de formulários de terceiros (FormSubmit) e precisa de internet. O botão do GitHub publica o texto em um repositório público.</Alert>
+      <Alert tone="info">Não escreva valores, nomes de contas, senhas ou dados pessoais. O envio vai por e-mail, passa por um serviço de formulários de terceiros (FormSubmit) e precisa de internet. Pode levar alguns segundos.</Alert>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={email} disabled={!ready || sending}>{sending ? "Enviando…" : "Enviar por e-mail"}</Button>
-        <Button variant="secondary" onClick={copy} disabled={!ready || sending}>Copiar para o Claude</Button>
-        <Button variant="secondary" onClick={github} disabled={!ready || sending}>Abrir no GitHub</Button>
-        <Button variant="ghost" onClick={() => { setOpen(false); setMsg(null); }}>Fechar</Button>
+        <Button onClick={email} disabled={!ready || sending}>{sending ? "Enviando…" : "Enviar"}</Button>
+        <Button variant="ghost" onClick={() => { setOpen(false); setMsg(null); }} disabled={sending}>Fechar</Button>
       </div>
       {!ready ? <p className="text-xs text-slate">Preencha o título e a descrição para enviar.</p> : null}
       {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}

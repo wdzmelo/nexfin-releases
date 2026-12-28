@@ -271,7 +271,7 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     lockNavigation();
     updater.setup(() => mainWindow);
-    feedback.setup();
+    feedback.setup(logsDir());
     // O PIN é pedido a cada abertura do app: a sessão não sobrevive ao fechamento.
     try {
       await session.defaultSession.clearStorageData({ storages: ["cookies"] });
