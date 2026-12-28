@@ -1,10 +1,10 @@
 name: Publicar versão
 
-# Para lançar uma versão: atualize "version" no package.json e envie a tag vX.Y.Z.
+# Para lançar uma versão: atualize "version" no package.json e envie para a main.
+# Se a release vX.Y.Z ainda não existir, ela é compilada e criada (a tag nasce junto).
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -28,23 +28,32 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Conferir versão
+      - name: Ver se esta versão já foi lançada
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           V=$(node -p "require('./package.json').version")
           echo "VERSION=$V" >> "$GITHUB_ENV"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$V" ]; then
-            echo "A tag ${GITHUB_REF_NAME} não bate com a versão $V do package.json"; exit 1
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A release v$V já existe; nada a fazer."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          else
+            echo "SKIP=false" >> "$GITHUB_ENV"
           fi
 
-      - run: npm ci
+      - if: env.SKIP != 'true'
+        run: npm ci
 
       - name: Compilar o servidor do app
+        if: env.SKIP != 'true'
         run: npm run desktop:stage
 
       - name: Gerar o instalador do Windows
+        if: env.SKIP != 'true'
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Gerar o SHA-256
+        if: env.SKIP != 'true'
         run: |
           cd dist-desktop
           ls -la
@@ -52,6 +61,7 @@ jobs:
           cat "NexFin-Setup-$VERSION.exe.sha256"
 
       - name: Guardar os arquivos (para conferência)
+        if: env.SKIP != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: NexFin-Setup-${{ env.VERSION }}
@@ -61,7 +71,7 @@ jobs:
           retention-days: 7
 
       - name: Criar a release no GitHub
-        if: github.ref_type == 'tag'
+        if: env.SKIP != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,5 +79,6 @@ jobs:
             "dist-desktop/NexFin-Setup-$VERSION.exe" \
             "dist-desktop/NexFin-Setup-$VERSION.exe.sha256" \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --title "NexFin $VERSION" \
             --notes "NexFin $VERSION. Para atualizar: abra o NexFin > Configurações > Buscar atualização."
