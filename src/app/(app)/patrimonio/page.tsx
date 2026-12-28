@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PiggyBank } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -70,7 +71,7 @@ export default async function PatrimonyPage() {
         </CardContent></Card>
         <Card><CardHeader><CardTitle>Investimentos · {formatBRL(p.investments)}</CardTitle></CardHeader><CardContent className="pt-3">
           {investments.length === 0 ? <p className="text-sm text-slate">Nenhum investimento cadastrado.</p> : <ul className="divide-y divide-line/60 text-sm">{investments.map((a) => (<li key={a.id} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 truncate">{a.name} <span className="text-xs text-slate">· {ASSET_CLASS_LABELS[a.class]}</span></span><span className="tabular-nums">{formatBRL(a.currentValue)}</span></li>))}</ul>}
-          <a href="/investimentos" className="mt-2 inline-block text-xs text-cyan hover:underline">Gerenciar investimentos</a>
+          <Link href="/investimentos" className="mt-2 inline-block text-xs text-cyan hover:underline">Gerenciar investimentos</Link>
         </CardContent></Card>
       </div>
 

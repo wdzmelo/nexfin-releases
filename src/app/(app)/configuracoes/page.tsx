@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProfileForm } from "@/features/settings/components/profile-form";
 import { PinForm } from "@/features/settings/components/pin-form";
+import { FeedbackCard } from "@/features/settings/components/feedback-card";
 import { UpdateCard } from "@/features/settings/components/update-card";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
@@ -53,6 +54,16 @@ export default async function SettingsPage() {
                 <Download /> Baixar backup completo
               </a>
             </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Ajuda e sugestões</CardTitle>
+            <CardDescription>Encontrou um problema ou tem uma ideia? Escreva aqui e envie. O NexFin não manda nada sozinho: você copia a mensagem ou abre no GitHub.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FeedbackCard />
           </CardContent>
         </Card>
 
