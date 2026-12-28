@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import { Target } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Table, TableWrap, Td, Th } from "@/components/ui/table";
+import { FormDialog } from "@/components/form/form-dialog";
+import { ConfirmAction } from "@/components/form/confirm-action";
+import { getFinanceContext, requireWorkspace } from "@/lib/auth/dal";
+import { getDb } from "@/server/db";
+import { listBudgets } from "@/server/finance/planning";
+import { addMonthsClamped, firstDayOfMonth, isValidISODate, lastDayOfMonth, todayISO } from "@/lib/dates";
+import { DateRangePicker } from "@/components/form/date-range-picker";
+import { rangeLabel } from "@/lib/range-label";
+import { formatBRL, formatPct } from "@/lib/money";
+import { monthLabel } from "@/lib/labels";
+import { copyBudgets, editBudget, removeBudget, saveBudget } from "@/features/finance/actions-more";
+import { loadLookups } from "@/features/finance/options";
+import { reais } from "@/features/finance/forms";
+
+export const metadata: Metadata = { title: "Planejamento financeiro" };
+
+export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+  const [{ workspaceId: ws }, ctx, sp] = await Promise.all([requireWorkspace(), getFinanceContext(), searchParams]);
+  const today = todayISO();
+  const from = sp.de && isValidISODate(sp.de) ? sp.de : firstDayOfMonth(today);
+  const to = sp.ate && isValidISODate(sp.ate) && sp.ate >= from ? sp.ate : sp.de && isValidISODate(sp.de) ? lastDayOfMonth(from) : lastDayOfMonth(today);
+  const month = firstDayOfMonth(from);
+  const months: string[] = [];
+  for (let m = month; m <= to && months.length < 24; m = addMonthsClamped(m, 1)) months.push(m);
+  const multi = months.length > 1;
+  const db = await getDb();
+  const perMonth = await Promise.all(months.map(async (m) => ({ m, ...(await listBudgets(db, ws, ctx, m)) })));
+  const rows = perMonth.flatMap((x) => x.rows.map((r) => ({ ...r, month: x.m })));
+  const unbudgetedMap = new Map<string, number>();
+  for (const x of perMonth) for (const u of x.unbudgeted) unbudgetedMap.set(u.name, (unbudgetedMap.get(u.name) ?? 0) + u.spent);
+  const unbudgeted = [...unbudgetedMap].map(([name, spent]) => ({ name, spent })).sort((a, b) => b.spent - a.spent);
+  const l = await loadLookups(ws);
+  const totalBudget = rows.reduce((s, r) => s + r.budget, 0), totalSpent = rows.reduce((s, r) => s + r.spent, 0);
+  const alerts = rows.filter((r) => r.state !== "ok");
+
+  return (
+    <>
+      <PageHeader title="Planejamento financeiro" description={`Orçamento mensal por categoria de despesa, comparado com o que você realmente gastou (competência). Período: ${rangeLabel(from, to)}.`} />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <DateRangePicker from={from} to={to} allowAll={false} />
+        <div className="ml-auto flex flex-wrap gap-2">
+          <FormDialog title="Definir orçamento" description="Se a categoria já tem orçamento neste mês, o valor é atualizado." fields={[
+            { name: "categoryId", label: "Categoria de despesa", type: "select", required: true, options: l.categoryOptions("expense") },
+            { name: "amount", label: "Valor orçado (R$)", type: "money", required: true, half: true },
+            { name: "threshold", label: "Avisar ao atingir (%)", type: "number", defaultValue: "80", half: true },
+            { name: "month", label: "Mês", type: "date", required: true, defaultValue: month, half: true },
+          ]} action={saveBudget} triggerLabel="Definir orçamento" triggerIcon="plus" submitLabel="Salvar" />
+          <ConfirmAction label="Copiar do mês anterior" iconOnly={false} variant="secondary" title="Copiar orçamentos?" description={`Copia os orçamentos de ${monthLabel(addMonthsClamped(month, -1))} para ${monthLabel(month)} (primeiro mês do período), sem sobrescrever os que você já definiu.`} confirmLabel="Copiar" action={copyBudgets.bind(null, month)} />
+        </div>
+      </div>
+
+      {alerts.length > 0 ? <Alert tone="error" className="mb-4">{alerts.map((a) => `${a.categoryName}${multi ? ` (${monthLabel(a.month)})` : ""}: ${a.state === "over" ? "estourou" : "perto do limite"} (${formatPct(a.pct)}%)`).join(" · ")}</Alert> : null}
+
+      <Card>
+        {rows.length === 0 ? <EmptyState icon={Target} title="Nenhum orçamento no período" description="Defina quanto pretende gastar em cada categoria. O NexFin compara com os gastos reais e avisa quando você se aproxima do limite." /> : (
+          <TableWrap><Table>
+            <thead><tr><Th>Categoria</Th>{multi ? <Th>Mês</Th> : null}<Th align="right">Orçado</Th><Th align="right">Gasto</Th><Th align="right">Saldo</Th><Th>Uso</Th><Th>Ações</Th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <Td><div className="font-medium">{r.categoryName}</div></Td>
+                  {multi ? <Td className="capitalize text-slate">{monthLabel(r.month)}</Td> : null}
+                  <Td align="right">{formatBRL(r.budget)}</Td><Td align="right">{formatBRL(r.spent)}</Td>
+                  <Td align="right" className={r.remaining < 0 ? "text-danger" : "text-success"}>{formatBRL(r.remaining)}</Td>
+                  <Td className="min-w-40"><div className="flex items-center gap-2"><div className="h-2 grow overflow-hidden rounded-full bg-midnight" role="progressbar" aria-valuenow={Math.min(r.pct, 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`Uso do orçamento de ${r.categoryName}`}><div className={`h-full ${r.state === "over" ? "bg-danger" : r.state === "alert" ? "bg-warning" : "bg-electric"}`} style={{ width: `${Math.min(r.pct, 100)}%` }} /></div><Badge tone={r.state === "over" ? "danger" : r.state === "alert" ? "warning" : "neutral"}>{formatPct(r.pct)}%</Badge></div></Td>
+                  <Td><div className="flex gap-1"><FormDialog title={`Editar orçamento: ${r.categoryName}`} fields={[{ name: "categoryId", label: "Categoria de despesa", type: "select", required: true, options: l.categoryOptions("expense"), defaultValue: r.categoryId }, { name: "amount", label: "Valor orçado (R$)", type: "money", required: true, defaultValue: reais(r.budget), half: true }, { name: "threshold", label: "Avisar ao atingir (%)", type: "number", defaultValue: String(r.threshold), half: true }, { name: "month", label: "Mês", type: "date", required: true, defaultValue: r.month, half: true }]} action={editBudget.bind(null, r.id)} triggerLabel="Editar" triggerIcon="pencil" triggerVariant="ghost" iconOnly /><ConfirmAction label="Excluir" icon="trash" title="Excluir orçamento?" description="Remove apenas este item do planejamento; os lançamentos não são afetados." confirmLabel="Excluir" danger action={removeBudget.bind(null, r.id)} /></div></Td>
+                </tr>))}
+              <tr className="bg-midnight/40"><Td className="font-semibold">Total</Td>{multi ? <Td /> : null}<Td align="right" className="font-semibold">{formatBRL(totalBudget)}</Td><Td align="right" className="font-semibold">{formatBRL(totalSpent)}</Td><Td align="right" className={`font-semibold ${totalBudget - totalSpent < 0 ? "text-danger" : "text-success"}`}>{formatBRL(totalBudget - totalSpent)}</Td><Td /><Td /></tr>
+            </tbody>
+          </Table></TableWrap>
+        )}
+      </Card>
+      {unbudgeted.length > 0 ? <Card className="mt-4 p-4"><h2 className="mb-2 text-sm font-semibold text-snow">Gastos sem orçamento no período</h2><ul className="space-y-1 text-sm text-slate">{unbudgeted.map((u) => <li key={u.name} className="flex justify-between"><span>{u.name}</span><span className="text-snow">{formatBRL(u.spent)}</span></li>)}</ul></Card> : null}
+    </>
+  );
+}

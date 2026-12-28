@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 410 100" role="img" aria-label="NexFin"><defs><linearGradient id="brand" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop stop-color="#1769FF"/><stop offset="1" stop-color="#19C6D2"/></linearGradient></defs><g transform="translate(4 5)"><path fill="#FFFFFF" d="M12 79V25L25 12H39L78 57V25L91 12H103V66L90 79H76L37 34V66L24 79Z"/><path fill="#FFFFFF" d="M78 25L91 12H103V24L78 50Z"/></g><g transform="translate(129 20) scale(1.1)" color="#FFFFFF" fill="#FFFFFF"><g fill="#FFFFFF">
+<path d="M0 53V5H9L33 39V5H42V53H33L9 19V53Z"/>
+<path fill-rule="evenodd" d="M51 35C51 23 58 16 70 16S89 24 89 36V39H60C61 45 65 48 71 48C76 48 80 46 84 43L89 49C84 54 78 56 70 56C58 56 51 48 51 35ZM60 32H80C79 26 76 23 70 23S61 26 60 32Z"/>
+<path d="M94 17H105L114 29L123 17H134L120 35L135 54H124L114 41L104 54H93L108 35Z"/>
+<path d="M142 5H176V13H151V26H173V34H151V53H142Z"/>
+<path d="M184 17H193V53H184ZM184 5H193V13H184Z"/>
+<path d="M202 17H211V22C215 18 220 16 225 16C235 16 241 22 241 33V53H232V35C232 28 229 24 223 24C216 24 211 29 211 36V53H202Z"/>
+</g></g></svg>

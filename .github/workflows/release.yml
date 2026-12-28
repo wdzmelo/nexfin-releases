@@ -1,0 +1,73 @@
+name: Publicar versão
+
+# Para lançar uma versão: atualize "version" no package.json e envie a tag vX.Y.Z.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      NEXFIN_SESSION_SECRET: build-secret-build-secret-build-secret-1
+      ELECTRON_BUILDER_COMPRESSION_LEVEL: "9"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Conferir versão
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$V" ]; then
+            echo "A tag ${GITHUB_REF_NAME} não bate com a versão $V do package.json"; exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Compilar o servidor do app
+        run: npm run desktop:stage
+
+      - name: Gerar o instalador do Windows
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Gerar o SHA-256
+        run: |
+          cd dist-desktop
+          ls -la
+          sha256sum "NexFin-Setup-$VERSION.exe" > "NexFin-Setup-$VERSION.exe.sha256"
+          cat "NexFin-Setup-$VERSION.exe.sha256"
+
+      - name: Guardar os arquivos (para conferência)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexFin-Setup-${{ env.VERSION }}
+          path: |
+            dist-desktop/NexFin-Setup-${{ env.VERSION }}.exe
+            dist-desktop/NexFin-Setup-${{ env.VERSION }}.exe.sha256
+          retention-days: 7
+
+      - name: Criar a release no GitHub
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" \
+            "dist-desktop/NexFin-Setup-$VERSION.exe" \
+            "dist-desktop/NexFin-Setup-$VERSION.exe.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "NexFin $VERSION" \
+            --notes "NexFin $VERSION. Para atualizar: abra o NexFin > Configurações > Buscar atualização."

@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+/*
+ * NexFin — identidade visual
+ * Paleta oficial: Midnight, Electric Blue, Cyan, Slate, White, Surface, Success, Danger.
+ * Cores sólidas (sem transparência) para manter leitura e contraste.
+ */
+:root {
+  --midnight: #0b1020;
+  --surface: #121c30;
+  --surface-2: #182640; /* hover / camada elevada sobre Surface */
+  --line: #22304d; /* bordas sutis */
+  --electric: #1769ff;
+  --cyan: #19c6d2;
+  --slate: #94a3b8;
+  --snow: #f8fafc;
+  --success: #18b981;
+  --danger: #f05b6e;
+  --warning: #f59e0b;
+  /* Texto sobre fundos de marca/estado: não muda com o tema. */
+  --on-brand: #f8fafc;
+  --on-danger: #0b1020;
+  /* Extremos oficiais do gradiente da marca (ficam iguais nos dois temas). */
+  --brand-blue: #1769ff;
+  --brand-cyan: #19c6d2;
+}
+
+/* Tema claro: mesmos nomes de token, valores invertidos. Escolha guardada em cookie (nx_theme)
+   e aplicada no <html> pelo servidor, então não há "flash" ao abrir. */
+:root[data-theme="light"] {
+  --midnight: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #eef2f7;
+  --line: #d5dde8;
+  --cyan: #0e8f9b; /* ciano escurecido só para texto/ícone legível sobre claro */
+  --slate: #475569;
+  --snow: #0b1020;
+  --success: #0b8a5f;
+  --danger: #d63a4f;
+  --warning: #b45309;
+  --on-danger: #ffffff;
+}
+
+@theme inline {
+  --color-midnight: var(--midnight);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-electric: var(--electric);
+  --color-cyan: var(--cyan);
+  --color-slate: var(--slate);
+  --color-snow: var(--snow);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-on-brand: var(--on-brand);
+  --color-on-danger: var(--on-danger);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1rem;
+  --radius-control: 0.625rem;
+
+  --animate-fade-in: fade-in 180ms ease-out both;
+  --animate-rise: rise 220ms ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@utility bg-brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand-blue) 0%, var(--brand-cyan) 100%);
+}
+
+@utility text-brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand-blue) 0%, var(--brand-cyan) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+html {
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Logotipo automático: mostra a versão do tema ativo (padrão = escuro). */
+.nexfin-logo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.logo-on-light {
+  display: none;
+}
+html[data-theme="light"] .logo-on-dark {
+  display: none;
+}
+html[data-theme="light"] .logo-on-light {
+  display: block;
+}
+
+body {
+  background-color: var(--midnight);
+  color: var(--snow);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: var(--electric);
+  color: var(--on-brand);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Impressão / salvar em PDF: fundo branco, sem menus. */
+@media print {
+  :root {
+    --midnight: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --line: #cbd5e1;
+    --snow: #0b1020;
+    --slate: #475569;
+  }
+  .logo-on-dark {
+    display: none !important;
+  }
+  .logo-on-light {
+    display: block !important;
+  }
+  #sidebar,
+  header[class*="sticky"],
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}

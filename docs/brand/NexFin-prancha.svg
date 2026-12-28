@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" role="img" aria-label="NexFin em fundos claro e escuro">
+<rect width="1000" height="580" fill="#e9eef5"/>
+<g font-family="Arial,sans-serif"><text x="32" y="51" font-size="30" font-weight="700" fill="#0B1020">NexFin</text>
+<text x="32" y="79" font-size="15" fill="#475569">Proposta de logotipo · Identidade visual</text>
+<rect x="32" y="104" width="452" height="230" rx="20" fill="#0B1020"/>
+<rect x="516" y="104" width="452" height="230" rx="20" fill="#F8FAFC" stroke="#cbd5e1"/>
+<text x="54" y="135" font-size="14" fill="#94A3B8">FUNDO ESCURO</text>
+<text x="538" y="135" font-size="14" fill="#475569">FUNDO CLARO</text>
+<svg x="65" y="163" width="386" height="125" viewBox="0 0 410 100"><defs><linearGradient id="brand" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop stop-color="#1769FF"/><stop offset="1" stop-color="#19C6D2"/></linearGradient></defs><g transform="translate(4 5)"><path fill="url(#brand)" d="M12 79V25L25 12H39L78 57V25L91 12H103V66L90 79H76L37 34V66L24 79Z"/><path fill="#19C6D2" d="M78 25L91 12H103V24L78 50Z"/></g><g transform="translate(129 20) scale(1.1)" color="#F8FAFC" fill="#F8FAFC"><g fill="#F8FAFC">
+<path d="M0 53V5H9L33 39V5H42V53H33L9 19V53Z"/>
+<path fill-rule="evenodd" d="M51 35C51 23 58 16 70 16S89 24 89 36V39H60C61 45 65 48 71 48C76 48 80 46 84 43L89 49C84 54 78 56 70 56C58 56 51 48 51 35ZM60 32H80C79 26 76 23 70 23S61 26 60 32Z"/>
+<path d="M94 17H105L114 29L123 17H134L120 35L135 54H124L114 41L104 54H93L108 35Z"/>
+<path d="M142 5H176V13H151V26H173V34H151V53H142Z"/>
+<path d="M184 17H193V53H184ZM184 5H193V13H184Z"/>
+<path d="M202 17H211V22C215 18 220 16 225 16C235 16 241 22 241 33V53H232V35C232 28 229 24 223 24C216 24 211 29 211 36V53H202Z"/>
+</g></g></svg>
+<svg x="549" y="163" width="386" height="125" viewBox="0 0 410 100"><defs><linearGradient id="brand" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop stop-color="#1769FF"/><stop offset="1" stop-color="#19C6D2"/></linearGradient></defs><g transform="translate(4 5)"><path fill="url(#brand)" d="M12 79V25L25 12H39L78 57V25L91 12H103V66L90 79H76L37 34V66L24 79Z"/><path fill="#19C6D2" d="M78 25L91 12H103V24L78 50Z"/></g><g transform="translate(129 20) scale(1.1)" color="#0B1020" fill="#0B1020"><g fill="#0B1020">
+<path d="M0 53V5H9L33 39V5H42V53H33L9 19V53Z"/>
+<path fill-rule="evenodd" d="M51 35C51 23 58 16 70 16S89 24 89 36V39H60C61 45 65 48 71 48C76 48 80 46 84 43L89 49C84 54 78 56 70 56C58 56 51 48 51 35ZM60 32H80C79 26 76 23 70 23S61 26 60 32Z"/>
+<path d="M94 17H105L114 29L123 17H134L120 35L135 54H124L114 41L104 54H93L108 35Z"/>
+<path d="M142 5H176V13H151V26H173V34H151V53H142Z"/>
+<path d="M184 17H193V53H184ZM184 5H193V13H184Z"/>
+<path d="M202 17H211V22C215 18 220 16 225 16C235 16 241 22 241 33V53H232V35C232 28 229 24 223 24C216 24 211 29 211 36V53H202Z"/>
+</g></g></svg>
+<rect x="32" y="354" width="230" height="194" rx="20" fill="#F8FAFC" stroke="#cbd5e1"/>
+<text x="52" y="383" font-size="14" fill="#475569">ÍCONE</text>
+<rect x="86" y="398" width="120" height="120" rx="27" fill="#121C30"/>
+<svg x="102" y="416" width="88" height="82" viewBox="0 0 116 94"><defs><linearGradient id="brand" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop stop-color="#1769FF"/><stop offset="1" stop-color="#19C6D2"/></linearGradient></defs><g transform="translate(0 2)"><path fill="url(#brand)" d="M12 79V25L25 12H39L78 57V25L91 12H103V66L90 79H76L37 34V66L24 79Z"/><path fill="#19C6D2" d="M78 25L91 12H103V24L78 50Z"/></g></svg>
+<rect x="282" y="354" width="686" height="194" rx="20" fill="#F8FAFC" stroke="#cbd5e1"/>
+<text x="306" y="383" font-size="14" fill="#475569">PALETA PRINCIPAL</text>
+<g transform="translate(306 402)"><rect width="108" height="62" rx="9" fill="#0B1020" stroke="#cbd5e1"/><text y="83" font-size="13" fill="#0B1020">Midnight</text><text y="101" font-size="12" fill="#475569">#0B1020</text></g><g transform="translate(434 402)"><rect width="108" height="62" rx="9" fill="#1769FF" stroke="#cbd5e1"/><text y="83" font-size="13" fill="#0B1020">Electric Blue</text><text y="101" font-size="12" fill="#475569">#1769FF</text></g><g transform="translate(562 402)"><rect width="108" height="62" rx="9" fill="#19C6D2" stroke="#cbd5e1"/><text y="83" font-size="13" fill="#0B1020">Cyan</text><text y="101" font-size="12" fill="#475569">#19C6D2</text></g><g transform="translate(690 402)"><rect width="108" height="62" rx="9" fill="#94A3B8" stroke="#cbd5e1"/><text y="83" font-size="13" fill="#0B1020">Slate</text><text y="101" font-size="12" fill="#475569">#94A3B8</text></g><g transform="translate(818 402)"><rect width="108" height="62" rx="9" fill="#F8FAFC" stroke="#cbd5e1"/><text y="83" font-size="13" fill="#0B1020">White</text><text y="101" font-size="12" fill="#475569">#F8FAFC</text></g>
+</g></svg>
