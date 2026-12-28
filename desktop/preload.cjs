@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld("nexfinUpdater", {
   },
 });
 
-// Envio de sugestões/relatórios por e-mail (o destino é fixo no processo principal).
+// Registro das tentativas de envio de sugestões/relatórios (o envio sai da própria janela).
 contextBridge.exposeInMainWorld("nexfinFeedback", {
-  send: (payload) => ipcRenderer.invoke("nexfin:feedback-send", payload),
+  log: (line) => ipcRenderer.invoke("nexfin:feedback-log", line),
 });
