@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/select";
 import { LAST_PAGE_KEY } from "@/components/layout/last-page-tracker";
 import { NAV_ITEMS } from "@/components/layout/nav";
-import { SUPPORT_EMAIL, WEB3FORMS_ACCESS_KEY, WEB3FORMS_URL } from "@/lib/support";
+import { WEB3FORMS_ACCESS_KEY, WEB3FORMS_URL } from "@/lib/support";
 
 declare global {
   interface Window {
@@ -102,7 +102,7 @@ export function FeedbackCard() {
     try {
       const r = await sendReport({ kind, title: title.trim(), body: body.trim(), tech: tech ? await techInfo() : "" });
       if (r.ok) {
-        setMsg({ tone: "success", text: `Enviado para ${SUPPORT_EMAIL}. Obrigado!` });
+        setMsg({ tone: "success", text: `${kind === "bug" ? "Problema enviado" : "Sugestão enviada"}, obrigado!` });
         setTitle(""); setBody(kind === "bug" ? BUG_TEMPLATE : "");
       } else {
         setMsg({ tone: "error", text: r.error ?? "Não consegui enviar. Tente de novo." });
