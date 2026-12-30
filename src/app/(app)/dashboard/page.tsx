@@ -35,8 +35,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const empty = d.accountCount === 0 && d.transactionCount === 0;
   const kpis: { label: string; value: number; tone?: "income" | "expense" | "result"; hint?: string }[] = [
     { label: "Saldo total", value: d.totalBalance, tone: "result", hint: "Soma das contas" },
-    { label: "Receitas do período", value: d.incomeMonth, tone: "income", hint: "Por competência" },
-    { label: "Despesas do período", value: d.expenseMonth, tone: "expense", hint: "Por competência" },
+    { label: "Receitas do período", value: d.incomeMonth, tone: "income", hint: "Por vencimento" },
+    { label: "Despesas do período", value: d.expenseMonth, tone: "expense", hint: "Por vencimento" },
     { label: "Resultado financeiro", value: d.resultMonth, tone: "result", hint: "Receitas − despesas" },
     { label: "A pagar", value: d.toPay, hint: d.overdueToPay > 0 ? `${formatBRL(d.overdueToPay)} atrasado` : "Despesas não pagas e faturas em aberto" },
     { label: "A receber", value: d.toReceive, hint: d.overdueToReceive > 0 ? `${formatBRL(d.overdueToReceive)} atrasado` : "Receitas ainda não recebidas" },

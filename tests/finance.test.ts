@@ -266,7 +266,9 @@ describe("cartão de crédito", () => {
   it("compra e pagamento da fatura contam UMA despesa só; o caixa sai ao pagar a fatura", async () => {
     const a = await acc("Banco C", 1_000_000);
     const card = await createCard(db, ws, { name: `Cartão ${++seq}`, context: "personal", limit: 500_000, closingDay: 28, dueDay: 10 });
+    const wide = { from: month.from, to: "2099-12-31" };
     const before = await dre(db, ws, "personal", month.from, month.to);
+    const beforeDue = await dre(db, ws, "personal", wide.from, wide.to, { basis: "due" });
     const { ids } = await tx({ kind: "expense", amount: 80_000, cardId: card, description: "Compra cartão" });
     const limits = await listCards(db, ws, "personal");
     expect(limits.find((c) => c.id === card)!.committed).toBe(80_000);
@@ -281,10 +283,14 @@ describe("cartão de crédito", () => {
     expect(limits.length).toBeGreaterThan(0);
     expect((await listCards(db, ws, "personal")).find((c) => c.id === card)!.committed).toBe(0); // limite liberado
 
+    // por competência (DRE): a compra cai no mês da compra
     const after = await dre(db, ws, "personal", month.from, month.to);
-    const spent = after.totalExpense - before.totalExpense;
-    // a compra pode cair em outro mês de competência apenas se hoje > fechamento; aqui competência = hoje
-    expect(spent).toBe(80_000);
+    expect(after.totalExpense - before.totalExpense).toBe(80_000);
+    // por vencimento (dashboard): cai no mês em que a fatura vence, uma despesa só
+    const afterDue = await dre(db, ws, "personal", wide.from, wide.to, { basis: "due" });
+    expect(afterDue.totalExpense - beforeDue.totalExpense).toBe(80_000);
+    const inDueMonth = await dre(db, ws, "personal", firstDayOfMonth(inv.dueDate), lastDayOfMonth(inv.dueDate), { basis: "due" });
+    expect(inDueMonth.totalExpense).toBeGreaterThanOrEqual(80_000);
     expect(ids).toHaveLength(1);
     // desfazer o pagamento reabre a fatura
     const [p] = await listPayments(db, ws, { invoiceId: inv.id });

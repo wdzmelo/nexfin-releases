@@ -5,9 +5,11 @@ import { ctxCond, fromDec, type Q, type ViewContext } from "./common";
 /**
  * Livro de competência: lançamentos não cancelados. Estornos herdam o tipo e a categoria do
  * original com sinal negativo — assim reembolsar uma despesa REDUZ a despesa, não vira receita.
+ * `basis`: "competence" (padrão) usa a data de competência; "due" usa o vencimento (compra no cartão = vencimento da fatura).
  */
-const LEDGER = `ledger as (
-  select t.id, t.context, t.company_id, t.cost_center_id, t.competence_date, t.due_date,
+const ledgerSql = (basis: Basis) => `ledger as (
+  select t.id, t.context, t.company_id, t.cost_center_id,
+         ${basis === "due" ? "t.due_date" : "t.competence_date"} as competence_date, t.due_date,
          case when t.reversal_of is null then t.kind else o.kind end as ekind,
          case when t.reversal_of is null then t.amount else -t.amount end as eamount,
          coalesce(t.category_id, o.category_id) as ecat
@@ -15,15 +17,17 @@ const LEDGER = `ledger as (
    where t.workspace_id = $1 and t.canceled_at is null
 )`;
 
+export type Basis = "competence" | "due";
+
 export type CategoryTotal = { categoryId: string | null; name: string; color: string | null; total: Cents };
 
-async function byCategory(q: Q, ws: string, ctx: ViewContext, kind: "income" | "expense", from: string, to: string, companyId?: string | null, costCenterId?: string | null): Promise<CategoryTotal[]> {
+async function byCategory(q: Q, ws: string, ctx: ViewContext, kind: "income" | "expense", from: string, to: string, companyId?: string | null, costCenterId?: string | null, basis: Basis = "competence"): Promise<CategoryTotal[]> {
   const params: unknown[] = [ws, kind, from, to];
   let extra = "";
   if (companyId) { params.push(companyId); extra += ` and l.company_id = $${params.length}`; }
   if (costCenterId) { params.push(costCenterId); extra += ` and l.cost_center_id = $${params.length}`; }
   const r = await q.query<{ id: string | null; name: string | null; color: string | null; total: string }>(
-    `with ${LEDGER}
+    `with ${ledgerSql(basis)}
      select c.id, case when p.name is not null then p.name || ' › ' || c.name else c.name end as name, c.color, sum(l.eamount)::text as total
        from ledger l left join categories c on c.id = l.ecat left join categories p on p.id = c.parent_id
       where l.ekind = $2::transaction_kind and l.competence_date between $3 and $4 ${ctxCond(ctx, "l")} ${extra}
@@ -36,10 +40,10 @@ async function byCategory(q: Q, ws: string, ctx: ViewContext, kind: "income" | "
 export type Dre = { from: string; to: string; income: CategoryTotal[]; expense: CategoryTotal[]; totalIncome: Cents; totalExpense: Cents; result: Cents };
 
 /** DRE gerencial por competência. */
-export async function dre(q: Q, ws: string, ctx: ViewContext, from: string, to: string, opts: { companyId?: string | null; costCenterId?: string | null } = {}): Promise<Dre> {
+export async function dre(q: Q, ws: string, ctx: ViewContext, from: string, to: string, opts: { companyId?: string | null; costCenterId?: string | null; basis?: Basis } = {}): Promise<Dre> {
   const [income, expense] = await Promise.all([
-    byCategory(q, ws, ctx, "income", from, to, opts.companyId, opts.costCenterId),
-    byCategory(q, ws, ctx, "expense", from, to, opts.companyId, opts.costCenterId),
+    byCategory(q, ws, ctx, "income", from, to, opts.companyId, opts.costCenterId, opts.basis),
+    byCategory(q, ws, ctx, "expense", from, to, opts.companyId, opts.costCenterId, opts.basis),
   ]);
   const totalIncome = income.reduce((s, x) => s + x.total, 0);
   const totalExpense = expense.reduce((s, x) => s + x.total, 0);
@@ -49,10 +53,10 @@ export async function dre(q: Q, ws: string, ctx: ViewContext, from: string, to: 
 export type MonthPoint = { month: string; income: Cents; expense: Cents; result: Cents };
 
 /** Receita e despesa (competência) dos últimos `months` meses, terminando em `endMonth`. */
-export async function monthlySeries(q: Q, ws: string, ctx: ViewContext, endMonth: string, months: number): Promise<MonthPoint[]> {
+export async function monthlySeries(q: Q, ws: string, ctx: ViewContext, endMonth: string, months: number, basis: Basis = "competence"): Promise<MonthPoint[]> {
   const start = addMonthsClamped(firstDayOfMonth(endMonth), -(months - 1));
   const r = await q.query<{ m: string; ekind: string; total: string }>(
-    `with ${LEDGER}
+    `with ${ledgerSql(basis)}
      select date_trunc('month', l.competence_date)::date as m, l.ekind, sum(l.eamount)::text as total
        from ledger l where l.competence_date between $2 and $3 ${ctxCond(ctx, "l")} group by 1, 2`,
     [ws, start, lastDayOfMonth(endMonth)],
@@ -247,8 +251,8 @@ export async function dashboard(q: Q, ws: string, ctx: ViewContext, range?: { fr
   const today = todayISO();
   const [totalBalance, d, series, pat, counts] = await Promise.all([
     balanceAsOf(q, ws, ctx, today),
-    dre(q, ws, ctx, from, to),
-    monthlySeries(q, ws, ctx, to, Math.min(Math.max(spanMonths, 6), 24)),
+    dre(q, ws, ctx, from, to, { basis: "due" }),
+    monthlySeries(q, ws, ctx, to, Math.min(Math.max(spanMonths, 6), 24), "due"),
     patrimony(q, ws, ctx, today),
     q.query<{ accounts: number; txs: number }>(
       `select (select count(*)::int from accounts a where a.workspace_id=$1 and a.archived_at is null ${ctxCond(ctx, "a")}) as accounts,
