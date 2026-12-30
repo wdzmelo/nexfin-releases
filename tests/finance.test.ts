@@ -15,6 +15,7 @@ import { createTransfer, listTransfers } from "@/server/finance/transfers";
 import { cancelPlan, createPlan, deleteMovement, ensureInvestmentPlans, listMovements, listPlans } from "@/server/finance/investments";
 import { addMonthsClamped } from "@/lib/dates";
 import { cashflow, dashboard, dre, patrimony } from "@/server/finance/reports";
+import { dashboardExtras } from "@/server/finance/dashboard-extras";
 import { deleteBudget, listBudgets, updateBudget, upsertBudget } from "@/server/finance/planning";
 import { addLiabilityBalance, addMovement, addValuation, createAsset, createLiability, deleteAsset, deleteLiability, listLiabilities, updateLiability, listAssets, updateAsset } from "@/server/finance/investments";
 
@@ -776,5 +777,35 @@ describe("aporte e resgate como transferência (conta ↔ investimento)", () => 
     await createPlan(db, ws, inv, { accountId: a, amount: 1_000, startOn: "2024-01-31", months: 4 });
     const dates = (await listMovements(db, ws, inv)).map((m) => m.date).sort();
     expect(dates).toEqual(["2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30"]);
+  });
+});
+
+describe("indicadores extras do dashboard", () => {
+  const range = { from: month.from, to: month.to };
+  const extras = async () => dashboardExtras(db, ws, "personal", range, await dashboard(db, ws, "personal", range));
+
+  it("gasto fixo (recorrente) e saldo projetado respondem ao que foi lançado", async () => {
+    const before = await extras();
+    await tx({ kind: "expense", amount: 10_000, description: "Fixo extra", dueDate: today, paid: false, recurrence: { frequency: "monthly", every: 1, maxOccurrences: 3 } });
+    const after = await extras();
+    expect(after.fixed.fixed - before.fixed.fixed).toBe(10_000);
+    expect(before.projectedBalance.value - after.projectedBalance.value).toBe(10_000); // as próximas ocorrências ficam fora do mês
+    expect(after.dueSoon.next7 - before.dueSoon.next7).toBe(10_000);
+  });
+
+  it("limite por cartão, ritmo do mês e taxa de poupança são coerentes", async () => {
+    const card = await createCard(db, ws, { name: `Cartão ind ${++seq}`, context: "personal", limit: 100_000, closingDay: 28, dueDay: 10 });
+    await tx({ kind: "expense", amount: 25_000, cardId: card, description: "Compra indicador" });
+    const x = await extras();
+    const c = x.cards.find((k) => k.id === card)!;
+    expect(c.used).toBe(25_000);
+    expect(c.available).toBe(75_000);
+    expect(Math.round(c.pct)).toBe(25);
+    expect(x.invoices.length).toBeLessThanOrEqual(6);
+    expect(x.invoices.every((i, k) => i.open > 0 && (k === 0 || x.invoices[k - 1].dueDate <= i.dueDate))).toBe(true);
+    expect(x.pace.projected).toBe(x.pace.daily * x.pace.daysInMonth);
+    const d = await dashboard(db, ws, "personal", range);
+    if (d.incomeMonth > 0) expect(x.savingsRate).toBeCloseTo(d.resultMonth / d.incomeMonth, 10);
+    else expect(x.savingsRate).toBeNull();
   });
 });

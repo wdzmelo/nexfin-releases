@@ -30,9 +30,9 @@ export function IncomeExpenseChart({ data }: { data: { label: string; income: nu
 
 const PALETTE = ["#1769FF", "#19C6D2", "#18B981", "#F59E0B", "#8B5CF6", "#F05B6E", "#94A3B8"];
 
-export function CategoryPie({ data }: { data: { name: string; value: number; color?: string | null }[] }) {
+export function CategoryPie({ data, label = "Gráfico de despesas por categoria" }: { data: { name: string; value: number; color?: string | null }[]; label?: string }) {
   return (
-    <div className="h-64 w-full" role="img" aria-label="Gráfico de despesas por categoria">
+    <div className="h-64 w-full" role="img" aria-label={label}>
       <ResponsiveContainer>
         <PieChart>
           <Pie data={data} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2} stroke="var(--surface)">
