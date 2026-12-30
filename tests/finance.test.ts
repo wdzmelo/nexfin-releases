@@ -255,6 +255,14 @@ describe("transferências", () => {
 });
 
 describe("cartão de crédito", () => {
+  it("recorrência no cartão só ocupa o limite do que já foi cobrado; parcelamento reserva o total", async () => {
+    const card = await createCard(db, ws, { name: `Cartão rec ${++seq}`, context: "personal", limit: 500_000, closingDay: 28, dueDay: 10 });
+    await tx({ kind: "expense", amount: 19_881, cardId: card, description: "Seguro limite", recurrence: { frequency: "monthly", every: 1, maxOccurrences: 6 } });
+    const used = async () => (await listCards(db, ws, "personal")).find((c) => c.id === card)!.committed;
+    expect(await used()).toBe(19_881); // só a de hoje; as 5 futuras não reservam limite
+    await tx({ kind: "expense", amount: 30_000, cardId: card, installments: 3, description: "Parcelado limite" });
+    expect(await used()).toBe(19_881 + 30_000); // as 3 parcelas reservam o total
+  });
   it("compra e pagamento da fatura contam UMA despesa só; o caixa sai ao pagar a fatura", async () => {
     const a = await acc("Banco C", 1_000_000);
     const card = await createCard(db, ws, { name: `Cartão ${++seq}`, context: "personal", limit: 500_000, closingDay: 28, dueDay: 10 });
