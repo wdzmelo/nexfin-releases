@@ -4,7 +4,7 @@ import { openDatabase } from "@/server/db/open";
 import { setupAccount } from "@/server/auth/service";
 import { addDays, firstDayOfMonth, lastDayOfMonth, todayISO } from "@/lib/dates";
 import { accountLinks, accountMovements, createAccount, deleteAccount, listAccounts, setAccountArchived } from "@/server/finance/accounts";
-import { createCategory, deleteCategory, listCategories, setCategoryArchived } from "@/server/finance/categories";
+import { createCategory, deleteCategory, listCategories, setCategoryArchived, updateCategory } from "@/server/finance/categories";
 import { createCompany } from "@/server/finance/companies";
 import { createCard, deleteCard, invoiceDatesFor, listCards, listInvoices, setCardArchived, updateCard } from "@/server/finance/cards";
 import {
@@ -16,6 +16,7 @@ import { cancelPlan, createPlan, deleteMovement, ensureInvestmentPlans, listMove
 import { addMonthsClamped } from "@/lib/dates";
 import { cashflow, dashboard, dre, patrimony } from "@/server/finance/reports";
 import { dashboardExtras } from "@/server/finance/dashboard-extras";
+import { budgetRuleProgress, getBudgetRule, removeBudgetRule, saveBudgetRule } from "@/server/finance/budget-rule";
 import { deleteBudget, listBudgets, updateBudget, upsertBudget } from "@/server/finance/planning";
 import { addLiabilityBalance, addMovement, addValuation, createAsset, createLiability, deleteAsset, deleteLiability, listLiabilities, updateLiability, listAssets, updateAsset } from "@/server/finance/investments";
 
@@ -807,5 +808,38 @@ describe("indicadores extras do dashboard", () => {
     const d = await dashboard(db, ws, "personal", range);
     if (d.incomeMonth > 0) expect(x.savingsRate).toBeCloseTo(d.resultMonth / d.incomeMonth, 10);
     else expect(x.savingsRate).toBeNull();
+  });
+});
+
+describe("regra 50/30/20", () => {
+  it("meta = percentual da receita prevista (recebida + a receber); Livre e Investir são medidos à parte", async () => {
+    expect(await budgetRuleProgress(db, ws, "personal", today)).toBeNull();
+    await expect(saveBudgetRule(db, ws, { essentialPct: 50, investPct: 30, freePct: 30 })).rejects.toThrow(/somar 100/);
+    await saveBudgetRule(db, ws, { essentialPct: 50, investPct: 30, freePct: 20 });
+    expect(await getBudgetRule(db, ws)).toEqual({ essentialPct: 50, investPct: 30, freePct: 20 });
+
+    const before = (await budgetRuleProgress(db, ws, "personal", today))!;
+    const catEss = await cat("expense", "Mercado regra");
+    const catFree = await cat("expense", "Lazer regra");
+    await updateCategory(db, ws, catFree, { name: `Lazer regra livre ${++seq}`, appliesTo: "both", budgetGroup: "free" });
+    await tx({ kind: "income", amount: 1_000_000, description: "Salário regra", paid: false }); // a receber
+    await tx({ kind: "expense", amount: 40_000, categoryId: catEss, description: "Mercado" });
+    await tx({ kind: "expense", amount: 15_000, categoryId: catFree, description: "Cinema" });
+    const asset = await createAsset(db, ws, { name: `Caixinha regra ${++seq}`, class: "fixed_income", context: "personal" });
+    await addMovement(db, ws, asset, { kind: "contribution", amount: 20_000, date: today, accountId: defaultAccount });
+    const after = (await budgetRuleProgress(db, ws, "personal", today))!;
+    const g = (r: typeof after, k: string) => r.groups.find((x) => x.key === k)!;
+
+    expect(after.income - before.income).toBe(1_000_000);
+    expect(g(after, "essential").target).toBe(Math.round((after.income * 50) / 100));
+    expect(g(after, "invest").target).toBe(Math.round((after.income * 30) / 100));
+    expect(g(after, "free").target).toBe(Math.round((after.income * 20) / 100));
+    expect(g(after, "essential").actual - g(before, "essential").actual).toBe(40_000);
+    expect(g(after, "free").actual - g(before, "free").actual).toBe(15_000);
+    expect(g(after, "invest").actual - g(before, "invest").actual).toBe(20_000);
+    expect(after.freeCategories.some((n) => n.startsWith("Lazer regra livre"))).toBe(true);
+
+    await removeBudgetRule(db, ws);
+    expect(await budgetRuleProgress(db, ws, "personal", today)).toBeNull();
   });
 });

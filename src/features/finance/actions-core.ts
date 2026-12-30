@@ -49,7 +49,7 @@ export async function removeAccount(id: string) {
   return mutate(async (tx, { ws }) => deleteAccount(tx, ws, id));
 }
 
-const categoryBase = { name: textRequired("o nome da categoria", 60), appliesTo: z.enum(["personal", "business", "both"]).optional().default("both"), color: z.string().optional().transform((v) => v || null) };
+const categoryBase = { name: textRequired("o nome da categoria", 60), appliesTo: z.enum(["personal", "business", "both"]).optional().default("both"), color: z.string().optional().transform((v) => v || null), budgetGroup: z.enum(["essential", "free"]).optional() };
 export async function saveCategory(id: string | null, values: Values) {
   return mutate(async (tx, { ws }) => {
     if (id) {

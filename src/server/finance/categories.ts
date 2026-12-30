@@ -9,6 +9,7 @@ export type CategoryRow = {
   parentName: string | null;
   appliesTo: "personal" | "business" | "both";
   color: string | null;
+  budgetGroup: "essential" | "free";
   isSystem: boolean;
   archived: boolean;
   usage: number;
@@ -16,7 +17,7 @@ export type CategoryRow = {
 
 export async function listCategories(q: Q, ws: string, opts: { kind?: CategoryKind; includeArchived?: boolean } = {}): Promise<CategoryRow[]> {
   const r = await q.query<Record<string, unknown>>(
-    `select c.id, c.name, c.kind, c.parent_id, p.name as parent_name, c.applies_to, c.color, c.is_system,
+    `select c.id, c.name, c.kind, c.parent_id, p.name as parent_name, c.applies_to, c.color, c.is_system, c.budget_group,
             (c.archived_at is not null) as archived,
             (select count(*)::int from transactions t where t.category_id = c.id) as usage
        from categories c left join categories p on p.id = c.parent_id
@@ -32,6 +33,7 @@ export async function listCategories(q: Q, ws: string, opts: { kind?: CategoryKi
     parentName: (x.parent_name as string) ?? null,
     appliesTo: x.applies_to as CategoryRow["appliesTo"],
     color: (x.color as string) ?? null,
+    budgetGroup: x.budget_group === "free" ? "free" : "essential",
     isSystem: Boolean(x.is_system),
     archived: Boolean(x.archived),
     usage: Number(x.usage),
@@ -59,9 +61,9 @@ export async function createCategory(q: Q, ws: string, input: CategoryInput): Pr
   }
 }
 
-export async function updateCategory(q: Q, ws: string, id: string, input: { name: string; appliesTo: "personal" | "business" | "both"; color?: string | null }): Promise<void> {
+export async function updateCategory(q: Q, ws: string, id: string, input: { name: string; appliesTo: "personal" | "business" | "both"; color?: string | null; budgetGroup?: "essential" | "free" }): Promise<void> {
   try {
-    const r = await q.query("update categories set name=$3, applies_to=$4, color=$5 where workspace_id=$1 and id=$2", [ws, id, input.name, input.appliesTo, input.color || null]);
+    const r = await q.query("update categories set name=$3, applies_to=$4, color=$5, budget_group=coalesce($6, budget_group) where workspace_id=$1 and id=$2", [ws, id, input.name, input.appliesTo, input.color || null, input.budgetGroup ?? null]);
     if (r.affectedRows === 0) throw new DomainError("Categoria não encontrada.");
   } catch (e) {
     if ((e as { code?: string }).code === "23505") throw new DomainError("Já existe uma categoria com esse nome.");

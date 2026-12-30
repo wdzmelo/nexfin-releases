@@ -5,6 +5,7 @@ import { mutate } from "@/features/shared/safe";
 import { context, dateInput, idOptional, idRequired, intInput, nonNegativeMoney, positiveMoney, textOptional, textRequired } from "@/features/shared/zod";
 import { createCard, deleteCard, setCardArchived, updateCard } from "@/server/finance/cards";
 import { DomainError } from "@/server/finance/common";
+import { DEFAULT_RULE, removeBudgetRule, saveBudgetRule } from "@/server/finance/budget-rule";
 import { copyBudgetsFromPreviousMonth, deleteBudget, updateBudget, upsertBudget } from "@/server/finance/planning";
 import { addLiabilityBalance, addMovement, addValuation, archiveAsset, archiveLiability, cancelPlan, createAsset, createPlan, createLiability, deleteAsset, deleteLiability, deleteMovement, updateAsset, updateLiability } from "@/server/finance/investments";
 
@@ -151,4 +152,19 @@ export async function eraseLiability(id: string) {
 }
 export async function removeLiability(id: string) {
   return mutate(async (tx, { ws }) => archiveLiability(tx, ws, id));
+}
+
+const pctField = (label: string) => intInput(0, 100, `${label}: informe de 0 a 100.`);
+export async function saveRule(values: Values) {
+  return mutate(async (tx, { ws }) => {
+    const v = z.object({ essentialPct: pctField("Despesas"), investPct: pctField("Investir e poupar"), freePct: pctField("Livre") }).parse(values);
+    await saveBudgetRule(tx, ws, v);
+    return "Regra salva.";
+  });
+}
+export async function enableRule() {
+  return mutate(async (tx, { ws }) => { await saveBudgetRule(tx, ws, DEFAULT_RULE); return "Regra 50/30/20 ativada."; });
+}
+export async function disableRule() {
+  return mutate(async (tx, { ws }) => { await removeBudgetRule(tx, ws); return "Regra desativada. Seus orçamentos por categoria não mudaram."; });
 }

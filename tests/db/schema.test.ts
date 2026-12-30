@@ -309,3 +309,18 @@ describe("regras financeiras", () => {
     expect(res.rows[0].n).toBeGreaterThan(0);
   });
 });
+
+describe("regra 50/30/20 (budget_rules)", () => {
+  it("só aceita percentuais que somam 100", async () => {
+    await expect(db.query("insert into budget_rules (workspace_id, essential_pct, invest_pct, free_pct) values ($1, 50, 30, 30)", [wsA])).rejects.toThrow();
+    await db.query("insert into budget_rules (workspace_id, essential_pct, invest_pct, free_pct) values ($1, 50, 30, 20)", [wsA]);
+  });
+  it("RLS: outro usuário não vê nem altera a regra", async () => {
+    const seen = await asUser(db, bob, () => db.query("select * from budget_rules"));
+    expect(seen.rows).toHaveLength(0);
+    const upd = await asUser(db, bob, () => db.query("update budget_rules set free_pct = 10, invest_pct = 40 where workspace_id = $1", [wsA]));
+    expect(upd.affectedRows ?? 0).toBe(0);
+    const mine = await asUser(db, alice, () => db.query("select * from budget_rules"));
+    expect(mine.rows).toHaveLength(1);
+  });
+});

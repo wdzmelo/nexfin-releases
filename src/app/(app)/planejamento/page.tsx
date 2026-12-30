@@ -3,7 +3,7 @@ import { Target } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -11,12 +11,14 @@ import { ConfirmAction } from "@/components/form/confirm-action";
 import { getFinanceContext, requireWorkspace } from "@/lib/auth/dal";
 import { getDb } from "@/server/db";
 import { listBudgets } from "@/server/finance/planning";
+import { budgetRuleProgress } from "@/server/finance/budget-rule";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { addMonthsClamped, firstDayOfMonth, isValidISODate, lastDayOfMonth, todayISO } from "@/lib/dates";
 import { DateRangePicker } from "@/components/form/date-range-picker";
 import { rangeLabel } from "@/lib/range-label";
 import { formatBRL, formatPct } from "@/lib/money";
 import { monthLabel } from "@/lib/labels";
-import { copyBudgets, editBudget, removeBudget, saveBudget } from "@/features/finance/actions-more";
+import { copyBudgets, disableRule, editBudget, enableRule, removeBudget, saveBudget, saveRule } from "@/features/finance/actions-more";
 import { loadLookups } from "@/features/finance/options";
 import { reais } from "@/features/finance/forms";
 
@@ -37,7 +39,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const unbudgetedMap = new Map<string, number>();
   for (const x of perMonth) for (const u of x.unbudgeted) unbudgetedMap.set(u.name, (unbudgetedMap.get(u.name) ?? 0) + u.spent);
   const unbudgeted = [...unbudgetedMap].map(([name, spent]) => ({ name, spent })).sort((a, b) => b.spent - a.spent);
-  const l = await loadLookups(ws);
+  const [l, ruleP] = await Promise.all([loadLookups(ws), budgetRuleProgress(db, ws, ctx, month)]);
   const totalBudget = rows.reduce((s, r) => s + r.budget, 0), totalSpent = rows.reduce((s, r) => s + r.spent, 0);
   const alerts = rows.filter((r) => r.state !== "ok");
 
@@ -56,6 +58,48 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
           <ConfirmAction label="Copiar do mês anterior" iconOnly={false} variant="secondary" title="Copiar orçamentos?" description={`Copia os orçamentos de ${monthLabel(addMonthsClamped(month, -1))} para ${monthLabel(month)} (primeiro mês do período), sem sobrescrever os que você já definiu.`} confirmLabel="Copiar" action={copyBudgets.bind(null, month)} />
         </div>
       </div>
+
+      {ruleP ? (
+        <Card className="mb-4">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle>Regra {ruleP.rule.essentialPct}/{ruleP.rule.investPct}/{ruleP.rule.freePct} de {monthLabel(ruleP.month)}</CardTitle>
+            <div className="flex gap-2">
+              <FormDialog title="Percentuais da regra" description="Os três precisam somar 100%." fields={[
+                { name: "essentialPct", label: "Despesas (%)", type: "number", required: true, defaultValue: String(ruleP.rule.essentialPct), half: true },
+                { name: "investPct", label: "Investir e poupar (%)", type: "number", required: true, defaultValue: String(ruleP.rule.investPct), half: true },
+                { name: "freePct", label: "Livre (%)", type: "number", required: true, defaultValue: String(ruleP.rule.freePct), half: true },
+              ]} action={saveRule} triggerLabel="Alterar percentuais" triggerIcon="pencil" triggerVariant="secondary" submitLabel="Salvar" />
+              <ConfirmAction label="Desativar" iconOnly={false} variant="ghost" title="Desativar a regra?" description="Só remove a regra e as metas por grupo. Seus orçamentos por categoria e os lançamentos não mudam." confirmLabel="Desativar" action={disableRule} />
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-slate">Receita prevista do mês (recebida + a receber): <span className="font-medium text-snow">{formatBRL(ruleP.income)}</span>. Os percentuais são aplicados sobre esse valor.</p>
+            {ruleP.income === 0 ? <Alert tone="info">Não há receitas lançadas neste mês: as metas ficam em R$ 0,00 até você lançar o salário ou outras receitas.</Alert> : null}
+            <div className="grid gap-4 md:grid-cols-3">
+              {ruleP.groups.map((g) => (
+                <div key={g.key} className="space-y-2 rounded-lg border border-line/60 p-4">
+                  <div className="flex items-baseline justify-between"><p className="font-medium">{g.label}</p><Badge tone={g.used > 100 && g.key !== "invest" ? "danger" : "neutral"}>{g.pct}%</Badge></div>
+                  <ProgressBar pct={g.used} tone={g.key === "invest" ? "bg-success" : undefined} />
+                  <dl className="space-y-0.5 text-sm">
+                    <div className="flex justify-between"><dt className="text-slate">Meta</dt><dd className="tabular-nums">{formatBRL(g.target)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate">{g.key === "invest" ? "Aportado" : "Gasto"}</dt><dd className="tabular-nums">{formatBRL(g.actual)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate">{g.key === "invest" ? "Falta aportar" : "Resta"}</dt><dd className={`tabular-nums ${g.key !== "invest" && g.remaining < 0 ? "text-danger" : g.key === "invest" && g.remaining <= 0 ? "text-success" : ""}`}>{formatBRL(g.key === "invest" ? Math.max(g.remaining, 0) : g.remaining)}</dd></div>
+                  </dl>
+                  <p className="text-xs text-slate">{g.key === "essential" ? "Todas as categorias de despesa que não estão em Livre." : g.key === "invest" ? "Aportes do mês em investimentos (menos retiradas)." : ruleP.freeCategories.length ? `Categorias: ${ruleP.freeCategories.join(", ")}.` : "Nenhuma categoria no grupo Livre ainda."}</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-slate">Para mover uma categoria entre Despesas e Livre, edite-a em <a className="text-cyan underline" href="/categorias">Categorias</a> (campo &ldquo;Grupo na regra 50/30/20&rdquo;). {multi ? `Mostrando ${monthLabel(ruleP.month)}, primeiro mês do período.` : ""}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="mb-4">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <div><p className="font-medium">Regra 50/30/20</p><p className="text-sm text-slate">Divide a receita prevista do mês em Despesas (50%), Investir e poupar (30%) e Livre (20%), e mostra meta × realizado de cada grupo. Você pode alterar os percentuais.</p></div>
+            <ConfirmAction label="Ativar regra 50/30/20" iconOnly={false} variant="secondary" title="Ativar a regra 50/30/20?" description="Cria as metas por grupo sobre a receita prevista. Seus orçamentos por categoria continuam como estão." confirmLabel="Ativar" action={enableRule} />
+          </CardContent>
+        </Card>
+      )}
 
       {alerts.length > 0 ? <Alert tone="error" className="mb-4">{alerts.map((a) => `${a.categoryName}${multi ? ` (${monthLabel(a.month)})` : ""}: ${a.state === "over" ? "estourou" : "perto do limite"} (${formatPct(a.pct)}%)`).join(" · ")}</Alert> : null}
 

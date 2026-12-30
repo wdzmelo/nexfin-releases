@@ -14,6 +14,7 @@ import { getDb } from "@/server/db";
 import { ensureInvestmentPlans } from "@/server/finance/investments";
 import { dashboard, patrimonyEvolution } from "@/server/finance/reports";
 import { dashboardExtras } from "@/server/finance/dashboard-extras";
+import { budgetRuleProgress } from "@/server/finance/budget-rule";
 import { listBudgets } from "@/server/finance/planning";
 import { ensureRecurrences, RECURRENCE_HORIZON_DAYS } from "@/server/finance/transactions";
 import { addDays, formatDateBR, todayISO } from "@/lib/dates";
@@ -34,7 +35,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   await ensureInvestmentPlans(db, ws, todayISO());
   await ensureRecurrences(db, ws, null, addDays(todayISO(), RECURRENCE_HORIZON_DAYS));
   const [d, budgets, evolution] = await Promise.all([dashboard(db, ws, ctx, { from, to }), listBudgets(db, ws, ctx, todayISO()), patrimonyEvolution(db, ws, ctx, 6)]);
-  const x = await dashboardExtras(db, ws, ctx, { from, to }, d);
+  const [x, rule] = await Promise.all([dashboardExtras(db, ws, ctx, { from, to }, d), budgetRuleProgress(db, ws, ctx, todayISO())]);
   const empty = d.accountCount === 0 && d.transactionCount === 0;
   const kpis: { label: string; value: number; tone?: "income" | "expense" | "result"; hint?: string }[] = [
     { label: "Saldo total", value: d.totalBalance, tone: "result", hint: "Soma das contas" },
@@ -144,7 +145,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Card>
           <CardHeader><CardTitle>Orçamento do mês</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
-            {budgets.rows.length === 0 ? <p className="text-slate">Nenhum orçamento definido. <a className="text-cyan underline" href="/planejamento">Criar no Planejamento</a></p> : (
+            {rule ? (
+              <div className="space-y-2 border-b border-line/60 pb-3">
+                <p className="text-xs text-slate">Regra {rule.rule.essentialPct}/{rule.rule.investPct}/{rule.rule.freePct} sobre a receita prevista de {formatBRL(rule.income)}</p>
+                {rule.groups.map((g) => (
+                  <div key={g.key} className="space-y-1">
+                    <div className="flex justify-between"><span>{g.label} ({g.pct}%)</span><span className="tabular-nums text-slate">{formatBRL(g.actual)} / {formatBRL(g.target)}</span></div>
+                    <ProgressBar pct={g.used} tone={g.key === "invest" ? "bg-success" : undefined} />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {budgets.rows.length === 0 ? <p className="text-slate">{rule ? "Sem orçamentos por categoria." : "Nenhum orçamento definido."} <a className="text-cyan underline" href="/planejamento">{rule ? "Ver planejamento" : "Criar no Planejamento"}</a></p> : (
               <>
                 <ProgressBar pct={budgetTotal > 0 ? (budgetSpent / budgetTotal) * 100 : 0} />
                 <div className="flex justify-between"><span className="text-slate">Gasto ÷ planejado</span><span className="tabular-nums">{formatBRL(budgetSpent)} / {formatBRL(budgetTotal)}</span></div>
