@@ -1,4 +1,4 @@
-# NexFin — Fases e estado (v0.2.0)
+# NexFin — Fases e estado (v1.0.0)
 
 | Fase | Conteúdo | Estado |
 |---|---|---|
@@ -15,6 +15,7 @@ transferência fora do resultado, cartão × fatura, dashboard, DRE, exportaçõ
 Migração testada sobre dados criados pela 0.1.0 (coluna da chave de recuperação removida, dados mantidos).
 
 ## Mudanças após a Fase 5
+- **1.0.0 — lançamento oficial.** Primeira versão estável do NexFin: o mesmo código da 0.11.1, com o número de versão 1.0.0 e a verificação final completa (lint, typecheck, 162 testes, build, navegador 58/58). Daqui em diante: correções e melhorias entram como 1.0.x / 1.x. As versões 0.x anteriores continuam publicadas no GitHub e o código da 0.10.2 está no branch `backup/v0.10.2`.
 - **0.11.1 — grupos do menu recolhíveis.** Dinheiro, Planejar e Patrimônio ganharam seta para recolher/expandir (como no YouTube), com animação; o estado fica salvo neste computador e o grupo da página atual abre sozinho ao navegar. Com o menu lateral recolhido (só ícones) todos os itens continuam visíveis. Só visual.
 - **0.11.0 — refinamento visual (sem mudança de função ou cálculo).** Dashboard com hierarquia: frase-resumo no topo, saldo total em destaque, receitas/despesas/resultado ao lado e indicadores agrupados em seções com título (Contas a pagar e a receber, Patrimônio e hábitos, Evolução e categorias, Orçamento e comparativos, Cartões e vencimentos, Patrimônio). Cartões com borda mais suave, títulos de página mais leves, tabelas com cabeçalho discreto e linha que realça ao passar o mouse, ações de linha discretas até o mouse/foco (continuam acessíveis por teclado), menu lateral agrupado (Dinheiro, Planejar, Patrimônio) e grades de gráfico mais discretas. **Backup:** a versão anterior continua publicada como v0.10.2 (instalador) e o código está no branch `backup/v0.10.2` do repositório de releases.
 - **0.10.2 — lançamentos de cada grupo da regra 50/30/20.** Cada cartão do grupo (Despesas, Investir e poupar, Livre) ganhou "Ver lançamentos (N)", recolhido por padrão: data, descrição, categoria, conta/cartão, parcela/estorno e valor, com o total conferindo com o realizado. Investir lista os aportes e retiradas do mês. Estornos entram com sinal negativo. Teste confere que a soma das linhas é igual ao realizado.
