@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Target } from "lucide-react";
+import { ChevronRight, Target } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { getDb } from "@/server/db";
 import { listBudgets } from "@/server/finance/planning";
 import { budgetRuleProgress } from "@/server/finance/budget-rule";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { addMonthsClamped, firstDayOfMonth, isValidISODate, lastDayOfMonth, todayISO } from "@/lib/dates";
+import { addMonthsClamped, firstDayOfMonth, formatDateBR, isValidISODate, lastDayOfMonth, todayISO } from "@/lib/dates";
 import { DateRangePicker } from "@/components/form/date-range-picker";
 import { rangeLabel } from "@/lib/range-label";
 import { formatBRL, formatPct } from "@/lib/money";
@@ -85,6 +85,24 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                     <div className="flex justify-between"><dt className="text-slate">{g.key === "invest" ? "Aportado" : "Gasto"}</dt><dd className="tabular-nums">{formatBRL(g.actual)}</dd></div>
                     <div className="flex justify-between"><dt className="text-slate">{g.key === "invest" ? "Falta aportar" : "Resta"}</dt><dd className={`tabular-nums ${g.key !== "invest" && g.remaining < 0 ? "text-danger" : g.key === "invest" && g.remaining <= 0 ? "text-success" : ""}`}>{formatBRL(g.key === "invest" ? Math.max(g.remaining, 0) : g.remaining)}</dd></div>
                   </dl>
+                  <details className="group border-t border-line/60 pt-2 text-sm">
+                    <summary className="flex cursor-pointer list-none items-center gap-1 text-cyan hover:underline [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />Ver lançamentos ({g.entries.length})</summary>
+                    {g.entries.length === 0 ? <p className="mt-2 text-xs text-slate">Nenhum lançamento neste grupo no mês.</p> : (
+                      <ul className="mt-2 divide-y divide-line/60">
+                        {g.entries.map((e) => (
+                          <li key={e.id} className="flex items-start gap-2 py-2">
+                            <span className="w-12 shrink-0 text-xs text-slate">{formatDateBR(e.date).slice(0, 5)}</span>
+                            <span className="min-w-0 grow">
+                              <span className="block truncate font-medium" title={e.description}>{e.description}</span>
+                              <span className="block text-xs text-slate">{e.category} · {e.source}</span>
+                              {e.tag ? <span className="mt-0.5 inline-block"><Badge tone="neutral">{e.tag}</Badge></span> : null}
+                            </span>
+                            <span className={`shrink-0 tabular-nums ${e.amount < 0 && g.key !== "invest" ? "text-success" : ""}`}>{formatBRL(e.amount)}</span>
+                          </li>))}
+                        <li className="flex justify-between pt-2 font-medium"><span>Total</span><span className="tabular-nums">{formatBRL(g.actual)}</span></li>
+                      </ul>
+                    )}
+                  </details>
                   <p className="text-xs text-slate">{g.key === "essential" ? "Todas as categorias de despesa que não estão em Livre." : g.key === "invest" ? "Aportes do mês em investimentos (menos retiradas)." : ruleP.freeCategories.length ? `Categorias: ${ruleP.freeCategories.join(", ")}.` : "Nenhuma categoria no grupo Livre ainda."}</p>
                 </div>
               ))}

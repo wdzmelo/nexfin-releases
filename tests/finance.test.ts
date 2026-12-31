@@ -838,6 +838,10 @@ describe("regra 50/30/20", () => {
     expect(g(after, "free").actual - g(before, "free").actual).toBe(15_000);
     expect(g(after, "invest").actual - g(before, "invest").actual).toBe(20_000);
     expect(after.freeCategories.some((n) => n.startsWith("Lazer regra livre"))).toBe(true);
+    // a lista de lançamentos de cada grupo fecha com o valor realizado
+    for (const grp of after.groups) expect(grp.entries.reduce((s, e) => s + e.amount, 0)).toBe(grp.actual);
+    expect(g(after, "free").entries.some((e) => e.description === "Cinema" && e.amount === 15_000)).toBe(true);
+    expect(g(after, "invest").entries.some((e) => e.tag === "Aporte" && e.amount === 20_000)).toBe(true);
 
     // subcategoria segue a principal; se tiver grupo próprio, vale o dela
     const sub = await createCategory(db, ws, { name: `Cinema sub ${++seq}`, kind: "expense", parentId: catFree, appliesTo: "both" });
