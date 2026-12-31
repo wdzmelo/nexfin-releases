@@ -7,6 +7,15 @@ import { NexFinLogo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav";
 
+/** Agrupamento visual do menu (a ordem e as rotas continuam as de NAV_ITEMS). */
+const NAV_GROUPS: { label: string | null; slugs: string[] }[] = [
+  { label: null, slugs: ["dashboard"] },
+  { label: "Dinheiro", slugs: ["transacoes", "receitas", "despesas", "contas", "cartoes", "transferencias"] },
+  { label: "Planejar", slugs: ["categorias", "planejamento"] },
+  { label: "Patrimônio", slugs: ["investimentos", "patrimonio", "relatorios"] },
+  { label: null, slugs: ["configuracoes"] },
+];
+
 export function Sidebar({
   collapsed,
   onToggleCollapsed,
@@ -56,32 +65,41 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4">
-        <ul className="space-y-1">
-          {NAV_ITEMS.map((item, index) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const Icon = item.icon;
-            const isLast = index === NAV_ITEMS.length - 1;
-            return (
-              <li key={item.slug} className={cn(isLast && "mt-3 border-t border-line pt-3")}>
-                <Link
-                  href={item.href}
-                  title={compact ? item.label : undefined}
-                  aria-current={active ? "page" : undefined}
-                  onClick={onCloseMobile}
-                  className={cn(
-                    "group relative flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors",
-                    compact && "lg:justify-center lg:px-0",
-                    active ? "bg-surface-2 text-snow" : "text-slate hover:bg-surface-2 hover:text-snow",
-                  )}
-                >
-                  {active ? <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-brand-gradient" /> : null}
-                  <Icon className={cn("size-[1.125rem] shrink-0", active && "text-cyan")} strokeWidth={1.75} aria-hidden />
-                  <span className={cn("truncate", compact && "lg:sr-only")}>{item.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        {NAV_GROUPS.map((group, gi) => (
+          <div key={gi} className={cn(gi > 0 && "mt-5", gi === NAV_GROUPS.length - 1 && "mt-5 border-t border-line/60 pt-4")}>
+            {group.label ? (
+              <p className={cn("mb-1.5 px-3 text-[0.6875rem] font-medium uppercase tracking-wider text-slate/80", compact && "lg:sr-only")}>{group.label}</p>
+            ) : null}
+            {group.label && compact ? <div aria-hidden className="mx-3 mb-2 hidden border-t border-line/60 lg:block" /> : null}
+            <ul className="space-y-0.5">
+              {group.slugs.map((slug) => {
+                const item = NAV_ITEMS.find((n) => n.slug === slug);
+                if (!item) return null;
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const Icon = item.icon;
+                return (
+                  <li key={item.slug}>
+                    <Link
+                      href={item.href}
+                      title={compact ? item.label : undefined}
+                      aria-current={active ? "page" : undefined}
+                      onClick={onCloseMobile}
+                      className={cn(
+                        "group relative flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors",
+                        compact && "lg:justify-center lg:px-0",
+                        active ? "bg-surface-2 text-snow" : "text-slate hover:bg-surface-2/70 hover:text-snow",
+                      )}
+                    >
+                      {active ? <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-brand-gradient" /> : null}
+                      <Icon className={cn("size-[1.125rem] shrink-0", active && "text-cyan")} strokeWidth={1.75} aria-hidden />
+                      <span className={cn("truncate", compact && "lg:sr-only")}>{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
       <div className="hidden border-t border-line p-3 lg:block">

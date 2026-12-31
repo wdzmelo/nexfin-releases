@@ -15,7 +15,7 @@ export function IncomeExpenseChart({ data }: { data: { label: string; income: nu
     <div className="h-64 w-full" role="img" aria-label="Gráfico de receitas e despesas por mês">
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="var(--line)" vertical={false} />
+          <CartesianGrid stroke="var(--line)" strokeOpacity={0.45} strokeDasharray="3 4" vertical={false} />
           <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} />
           <YAxis tick={AXIS} axisLine={false} tickLine={false} tickFormatter={compact} width={52} />
           <Tooltip formatter={(v) => brl(Number(v))} contentStyle={TOOLTIP} cursor={{ fill: "var(--surface-2)" }} />
@@ -51,7 +51,7 @@ export function LineSeriesChart({ data, lines }: { data: Record<string, string |
     <div className="h-64 w-full" role="img" aria-label="Gráfico de evolução">
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="var(--line)" vertical={false} />
+          <CartesianGrid stroke="var(--line)" strokeOpacity={0.45} strokeDasharray="3 4" vertical={false} />
           <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} />
           <YAxis tick={AXIS} axisLine={false} tickLine={false} tickFormatter={compact} width={52} />
           <Tooltip formatter={(v) => brl(Number(v))} contentStyle={TOOLTIP} />

@@ -20,6 +20,7 @@ import { ensureRecurrences, RECURRENCE_HORIZON_DAYS } from "@/server/finance/tra
 import { addDays, formatDateBR, todayISO } from "@/lib/dates";
 import { formatBRL, formatPct } from "@/lib/money";
 import { monthShort } from "@/lib/labels";
+import { Kpi, SectionTitle, type KpiData } from "./parts";
 import { DateRangePicker } from "@/components/form/date-range-picker";
 import { rangeLabel } from "@/lib/range-label";
 import { firstDayOfMonth, isValidISODate, lastDayOfMonth } from "@/lib/dates";
@@ -62,6 +63,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     { label: "Gasto por dia (mês atual)", value: formatBRL(x.pace.daily), hint: `Projeção do mês: ${formatBRL(x.pace.projected)} (gasto até hoje: ${formatBRL(x.pace.spent)})` },
   ];
 
+  const all: KpiData[] = [
+    ...kpis.map((k) => ({ label: k.label, text: formatBRL(k.value), hint: k.hint, color: toneClass(k.tone, k.value) })),
+    ...extraKpis.map((k) => ({ label: k.label, text: k.value, hint: k.hint, color: k.danger ? "text-danger" : "text-snow" })),
+  ];
+  const byLabel = (l: string): KpiData => all.find((k) => k.label === l) ?? { label: l, text: "—", color: "text-snow" };
+  const topRise = x.compare.up[0];
+  const headline = `Neste período você recebeu ${formatBRL(d.incomeMonth)} e gastou ${formatBRL(d.expenseMonth)}, ${d.resultMonth >= 0 ? "ficando com" : "ficando"} ${d.resultMonth >= 0 ? formatBRL(d.resultMonth) + " de sobra" : formatBRL(Math.abs(d.resultMonth)) + " no vermelho"}.${topRise ? ` A maior alta de gasto sobre o mês anterior é em ${topRise.name} (${sign(topRise.delta)}).` : ""}`;
+
   return (
     <>
       <PageHeader title="Dashboard" description={`Visão consolidada de ${rangeLabel(d.from, d.to)}. Saldo e patrimônio são de hoje; receitas, despesas, A pagar, A receber e gráficos seguem o período.`} />
@@ -82,26 +91,34 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       ) : null}
 
-      <section aria-label="Indicadores" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map((k) => (
-          <Card key={k.label}><CardContent className="space-y-1.5">
-            <p className="text-sm text-slate">{k.label}</p>
-            <p className={`font-display text-2xl font-semibold ${toneClass(k.tone, k.value)}`}>{formatBRL(k.value)}</p>
-            {k.hint ? <p className="text-xs text-slate">{k.hint}</p> : null}
-          </CardContent></Card>
-        ))}
+      {!empty ? <p className="mb-6 max-w-3xl text-base leading-relaxed text-snow">{headline}</p> : null}
+
+      <section aria-label="Resumo do período" className="grid gap-4 lg:grid-cols-4">
+        <Card className="bg-surface-2 lg:col-span-2 lg:row-span-2">
+          <CardContent className="flex h-full flex-col justify-between gap-6 p-6 sm:p-8">
+            <p className="text-sm text-slate">{byLabel("Saldo total").label}</p>
+            <div>
+              <p className={`font-display text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl ${toneClass("result", d.totalBalance)}`}>{formatBRL(d.totalBalance)}</p>
+              <p className="mt-2 text-xs text-slate">{byLabel("Saldo total").hint}</p>
+            </div>
+          </CardContent>
+        </Card>
+        {["Receitas do período", "Despesas do período"].map((l) => <Kpi key={l} k={byLabel(l)} />)}
+        <Kpi k={byLabel("Resultado financeiro")} className="lg:col-span-2" />
       </section>
 
-      <section aria-label="Indicadores de saúde financeira" className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {extraKpis.map((k) => (
-          <Card key={k.label}><CardContent className="space-y-1.5">
-            <p className="text-sm text-slate">{k.label}</p>
-            <p className={`font-display text-2xl font-semibold ${k.danger ? "text-danger" : "text-snow"}`}>{k.value}</p>
-            {k.hint ? <p className="text-xs text-slate">{k.hint}</p> : null}
-          </CardContent></Card>
-        ))}
+      <SectionTitle>Contas a pagar e a receber</SectionTitle>
+      <section aria-label="A pagar e a receber" className="grid gap-4 sm:grid-cols-3">
+        {["A pagar", "A receber"].map((l) => <Kpi key={l} k={byLabel(l)} />)}
+        <Kpi k={byLabel("Saldo projetado no fim do mês")} />
       </section>
 
+      <SectionTitle>Patrimônio e hábitos</SectionTitle>
+      <section aria-label="Patrimônio e saúde financeira" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {["Patrimônio líquido", "Total investido", "Meses de reserva", "Taxa de poupança", "Gasto por dia (mês atual)"].map((l) => <Kpi key={l} k={byLabel(l)} />)}
+      </section>
+
+      <SectionTitle>Evolução e categorias</SectionTitle>
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>Receitas x despesas por mês</CardTitle></CardHeader>
@@ -113,6 +130,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       </div>
 
+      <SectionTitle>Orçamento e comparativos</SectionTitle>
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader><CardTitle>Mês atual × anterior</CardTitle></CardHeader>
@@ -167,6 +185,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       </div>
 
+      <SectionTitle>Cartões e vencimentos</SectionTitle>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Limite usado por cartão</CardTitle></CardHeader>
@@ -198,6 +217,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       </div>
 
+      <SectionTitle>Patrimônio</SectionTitle>
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>Evolução do patrimônio líquido</CardTitle></CardHeader>

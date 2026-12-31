@@ -141,6 +141,18 @@ body {
   outline-offset: 2px;
 }
 
+/* Ações de linha em tabelas: discretas até passar o mouse ou focar (continuam no teclado e em telas de toque). */
+@media (hover: hover) {
+  tbody tr [data-row-actions] {
+    opacity: 0.55;
+    transition: opacity 150ms ease-out;
+  }
+  tbody tr:hover [data-row-actions],
+  tbody tr:focus-within [data-row-actions] {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

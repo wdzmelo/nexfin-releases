@@ -191,7 +191,7 @@ function Row({ r, lookups }: { r: TxRow; lookups: Lookups }) {
       <Td align="right" className={`whitespace-nowrap ${r.kind === "income" ? "text-success" : "text-snow"}`}>{sign} {formatBRL(r.amount)}</Td>
       <Td><Badge tone={st.tone}>{r.status === "pending" ? (r.kind === "income" ? "A receber" : "A pagar") : st.label}</Badge></Td>
       <Td>
-        <div className="flex items-center gap-1">
+        <div data-row-actions className="flex items-center gap-1">
           {isCard ? null : isDone ? (
             <ConfirmAction label={r.kind === "income" ? "Desmarcar recebido" : "Desmarcar pago"} icon="undo" iconOnly={false} title={r.kind === "income" ? "Desmarcar como recebido?" : "Desmarcar como pago?"} description="O valor deixa de contar no saldo da conta e nos relatórios de realizado. O lançamento continua na lista como pendente." confirmLabel="Desmarcar" action={toggleTxPaid.bind(null, r.id, false)} />
           ) : (
