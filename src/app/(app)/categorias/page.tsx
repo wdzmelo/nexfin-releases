@@ -16,6 +16,7 @@ import { loadLookups } from "@/features/finance/options";
 
 export const metadata: Metadata = { title: "Categorias" };
 
+const GROUPS = [{ value: "essential", label: "Despesas" }, { value: "free", label: "Livre" }];
 const COLORS = [["#1769FF", "Azul"], ["#19C6D2", "Ciano"], ["#18B981", "Verde"], ["#F05B6E", "Vermelho"], ["#F59E0B", "Âmbar"], ["#8B5CF6", "Roxo"], ["#94A3B8", "Cinza"]].map(([value, label]) => ({ value, label }));
 
 export default async function CategoriesPage({ searchParams }: { searchParams: Promise<{ arquivadas?: string }> }) {
@@ -25,16 +26,18 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
   const l = await loadLookups(ws);
 
   /** Conteúdo de uma linha (nome, selo, uso e ações). Arquivada fica esmaecida e ganha "Desarquivar". */
+  const byId = new Map(cats.map((c) => [c.id, c]));
   const rowContent = (c: CategoryRow, subs = 0) => (
     <>
       <span className="size-3 rounded-full border border-line" style={{ background: c.color ?? "#94A3B8" }} aria-hidden />
       <span className={`font-medium ${c.archived ? "opacity-60" : ""}`}>{c.name}</span>
+      {c.kind === "expense" && (c.budgetGroup ?? (c.parentId ? byId.get(c.parentId)?.budgetGroup : null)) === "free" ? <Badge tone="info">Livre</Badge> : null}
       {c.isSystem ? <Badge tone="info">Padrão</Badge> : null}
       {c.archived ? <Badge tone="neutral">Arquivada</Badge> : null}
       {subs > 0 ? <span className="text-xs text-slate">{subs} subcategoria{subs > 1 ? "s" : ""}</span> : null}
       <span className="text-xs text-slate">{c.usage} lançamento(s)</span>
       <span className="ml-auto flex items-center gap-1">
-        <FormDialog title="Editar categoria" fields={[{ name: "name", label: "Nome", type: "text", required: true, defaultValue: c.name }, { name: "color", label: "Cor", type: "select", options: COLORS, defaultValue: c.color ?? "", half: true }, ...(c.kind === "expense" && !c.parentId ? [{ name: "budgetGroup", label: "Grupo na regra 50/30/20", type: "select" as const, options: [{ value: "essential", label: "Despesas" }, { value: "free", label: "Livre" }], defaultValue: c.budgetGroup, half: true, hint: "Subcategorias seguem o grupo da categoria principal." }] : [])]} action={saveCategory.bind(null, c.id)} triggerLabel="Editar" triggerIcon="pencil" triggerVariant="ghost" iconOnly />
+        <FormDialog title="Editar categoria" fields={[{ name: "name", label: "Nome", type: "text", required: true, defaultValue: c.name }, { name: "color", label: "Cor", type: "select", options: COLORS, defaultValue: c.color ?? "", half: true }, ...(c.kind === "expense" ? [{ name: "budgetGroup", label: "Grupo na regra 50/30/20", type: "select" as const, options: c.parentId ? [{ value: "", label: "Seguir a categoria principal" }, ...GROUPS] : GROUPS, defaultValue: c.budgetGroup ?? (c.parentId ? "" : "essential"), half: true }] : [])]} action={saveCategory.bind(null, c.id)} triggerLabel="Editar" triggerIcon="pencil" triggerVariant="ghost" iconOnly />
         <ConfirmAction label={c.archived ? "Desarquivar" : "Arquivar"} icon={c.archived ? "restore" : "archive"} title={c.archived ? "Desarquivar categoria?" : "Arquivar categoria?"} description={c.archived ? "Ela volta a aparecer nos formulários e nas listas." : "Ela deixa de aparecer nos formulários. Os lançamentos existentes mantêm a categoria e os relatórios continuam contando com ela."} confirmLabel={c.archived ? "Desarquivar" : "Arquivar"} action={archiveCategory.bind(null, c.id, !c.archived)} />
         <ConfirmAction label="Excluir" icon="trash" title="Excluir categoria?" description="Só é possível excluir categorias sem lançamentos, orçamentos ou subcategorias." confirmLabel="Excluir" danger action={removeCategory.bind(null, c.id)} />
       </span>
@@ -80,6 +83,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
           { name: "name", label: "Nome", type: "text", required: true },
           { name: "parentId", label: "Subcategoria de (opcional)", type: "select", options: l.parentCategoryOptions },
           { name: "color", label: "Cor", type: "select", options: COLORS },
+          { name: "budgetGroup", label: "Grupo na regra 50/30/20", type: "select", options: [{ value: "", label: "Padrão (Despesas, ou o grupo da categoria principal)" }, ...GROUPS], showIf: [{ field: "kind", in: ["expense"] }], defaultValue: "" },
         ]} action={saveCategory.bind(null, null)} triggerLabel="Nova categoria" triggerIcon="plus" submitLabel="Criar" />
         <Button asChild variant="ghost"><a href={showArchived ? "/categorias" : "/categorias?arquivadas=1"}>{showArchived ? "Ocultar arquivadas" : "Mostrar arquivadas"}</a></Button>
       </div>

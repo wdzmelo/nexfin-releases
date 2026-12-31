@@ -839,6 +839,18 @@ describe("regra 50/30/20", () => {
     expect(g(after, "invest").actual - g(before, "invest").actual).toBe(20_000);
     expect(after.freeCategories.some((n) => n.startsWith("Lazer regra livre"))).toBe(true);
 
+    // subcategoria segue a principal; se tiver grupo próprio, vale o dela
+    const sub = await createCategory(db, ws, { name: `Cinema sub ${++seq}`, kind: "expense", parentId: catFree, appliesTo: "both" });
+    await tx({ kind: "expense", amount: 5_000, categoryId: sub, description: "Sub livre" });
+    const afterSub = (await budgetRuleProgress(db, ws, "personal", today))!;
+    expect(g(afterSub, "free").actual - g(after, "free").actual).toBe(5_000); // herdou Livre
+    await updateCategory(db, ws, sub, { name: `Cinema sub x${++seq}`, appliesTo: "both", budgetGroup: "essential" });
+    const own = (await budgetRuleProgress(db, ws, "personal", today))!;
+    expect(g(own, "free").actual - g(after, "free").actual).toBe(0);
+    expect(g(own, "essential").actual - g(afterSub, "essential").actual).toBe(5_000);
+    await updateCategory(db, ws, sub, { name: `Cinema sub y${++seq}`, appliesTo: "both", budgetGroup: null }); // volta a herdar
+    expect(g((await budgetRuleProgress(db, ws, "personal", today))!, "free").actual - g(after, "free").actual).toBe(5_000);
+
     await removeBudgetRule(db, ws);
     expect(await budgetRuleProgress(db, ws, "personal", today)).toBeNull();
   });

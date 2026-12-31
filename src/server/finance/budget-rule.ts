@@ -44,7 +44,7 @@ export async function budgetRuleProgress(q: Q, ws: string, ctx: ViewContext, mon
   const [d, cats, inv] = await Promise.all([
     dre(q, ws, ctx, from, to),
     q.query<{ id: string; name: string; grp: string }>(
-      `select c.id, c.name, coalesce(p.budget_group, c.budget_group) as grp from categories c left join categories p on p.id = c.parent_id
+      `select c.id, c.name, coalesce(c.budget_group, p.budget_group, 'essential') as grp from categories c left join categories p on p.id = c.parent_id
         where c.workspace_id=$1 and c.kind='expense'`,
       [ws],
     ),

@@ -9,7 +9,7 @@ export type CategoryRow = {
   parentName: string | null;
   appliesTo: "personal" | "business" | "both";
   color: string | null;
-  budgetGroup: "essential" | "free";
+  budgetGroup: "essential" | "free" | null;
   isSystem: boolean;
   archived: boolean;
   usage: number;
@@ -33,14 +33,14 @@ export async function listCategories(q: Q, ws: string, opts: { kind?: CategoryKi
     parentName: (x.parent_name as string) ?? null,
     appliesTo: x.applies_to as CategoryRow["appliesTo"],
     color: (x.color as string) ?? null,
-    budgetGroup: x.budget_group === "free" ? "free" : "essential",
+    budgetGroup: x.budget_group === "free" ? "free" : x.budget_group === "essential" ? "essential" : null,
     isSystem: Boolean(x.is_system),
     archived: Boolean(x.archived),
     usage: Number(x.usage),
   }));
 }
 
-export type CategoryInput = { name: string; kind: CategoryKind; parentId?: string | null; appliesTo: "personal" | "business" | "both"; color?: string | null };
+export type CategoryInput = { name: string; kind: CategoryKind; parentId?: string | null; appliesTo: "personal" | "business" | "both"; color?: string | null; budgetGroup?: "essential" | "free" | null };
 
 export async function createCategory(q: Q, ws: string, input: CategoryInput): Promise<string> {
   if (input.parentId) {
@@ -51,8 +51,8 @@ export async function createCategory(q: Q, ws: string, input: CategoryInput): Pr
   }
   try {
     const r = await q.query<{ id: string }>(
-      "insert into categories (workspace_id, name, kind, parent_id, applies_to, color) values ($1,$2,$3,$4,$5,$6) returning id",
-      [ws, input.name, input.kind, input.parentId || null, input.appliesTo, input.color || null],
+      "insert into categories (workspace_id, name, kind, parent_id, applies_to, color, budget_group) values ($1,$2,$3,$4,$5,$6,$7) returning id",
+      [ws, input.name, input.kind, input.parentId || null, input.appliesTo, input.color || null, input.kind === "expense" ? input.budgetGroup ?? null : null],
     );
     return r.rows[0].id;
   } catch (e) {
@@ -61,9 +61,9 @@ export async function createCategory(q: Q, ws: string, input: CategoryInput): Pr
   }
 }
 
-export async function updateCategory(q: Q, ws: string, id: string, input: { name: string; appliesTo: "personal" | "business" | "both"; color?: string | null; budgetGroup?: "essential" | "free" }): Promise<void> {
+export async function updateCategory(q: Q, ws: string, id: string, input: { name: string; appliesTo: "personal" | "business" | "both"; color?: string | null; budgetGroup?: "essential" | "free" | null }): Promise<void> {
   try {
-    const r = await q.query("update categories set name=$3, applies_to=$4, color=$5, budget_group=coalesce($6, budget_group) where workspace_id=$1 and id=$2", [ws, id, input.name, input.appliesTo, input.color || null, input.budgetGroup ?? null]);
+    const r = await q.query("update categories set name=$3, applies_to=$4, color=$5, budget_group=case when $7 then $6 else budget_group end where workspace_id=$1 and id=$2", [ws, id, input.name, input.appliesTo, input.color || null, input.budgetGroup ?? null, input.budgetGroup !== undefined]);
     if (r.affectedRows === 0) throw new DomainError("Categoria não encontrada.");
   } catch (e) {
     if ((e as { code?: string }).code === "23505") throw new DomainError("Já existe uma categoria com esse nome.");
