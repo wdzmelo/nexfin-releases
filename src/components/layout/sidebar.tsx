@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { NexFinLogo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav";
@@ -28,8 +29,30 @@ export function Sidebar({
   onCloseMobile: () => void;
 }) {
   const pathname = usePathname();
+  // Grupos recolhidos pelo usuário (lembrados neste computador). Ao navegar para uma página de um grupo recolhido, ele abre.
+  const [closed, setClosed] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("nx_nav_closed") ?? "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- lê a preferência salva só no cliente
+      if (Array.isArray(saved)) setClosed(saved.filter((x) => typeof x === "string"));
+    } catch { /* sem armazenamento: tudo aberto */ }
+  }, []);
+  useEffect(() => {
+    const g = NAV_GROUPS.find((x) => x.label && x.slugs.some((s) => { const it = NAV_ITEMS.find((n) => n.slug === s); return it && (pathname === it.href || pathname.startsWith(`${it.href}/`)); }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- abre o grupo da página atual
+    if (g?.label) setClosed((prev) => (prev.includes(g.label as string) ? prev.filter((x) => x !== g.label) : prev));
+  }, [pathname]);
+  function toggleGroup(label: string) {
+    setClosed((prev) => {
+      const next = prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label];
+      try { localStorage.setItem("nx_nav_closed", JSON.stringify(next)); } catch { /* ignora */ }
+      return next;
+    });
+  }
   // No drawer mobile o menu sempre aparece expandido.
   const compact = collapsed;
+  const isClosed = (label: string) => closed.includes(label);
 
   return (
     <aside
@@ -68,10 +91,20 @@ export function Sidebar({
         {NAV_GROUPS.map((group, gi) => (
           <div key={gi} className={cn(gi > 0 && "mt-5", gi === NAV_GROUPS.length - 1 && "mt-5 border-t border-line/60 pt-4")}>
             {group.label ? (
-              <p className={cn("mb-1.5 px-3 text-[0.6875rem] font-medium uppercase tracking-wider text-slate/80", compact && "lg:sr-only")}>{group.label}</p>
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.label as string)}
+                aria-expanded={!isClosed(group.label)}
+                aria-controls={`nav-group-${gi}`}
+                className={cn("mb-1 flex w-full items-center justify-between rounded-control px-3 py-1.5 text-[0.6875rem] font-medium uppercase tracking-wider text-slate/80 transition-colors hover:bg-surface-2/70 hover:text-snow", compact && "lg:sr-only")}
+              >
+                <span>{group.label}</span>
+                <ChevronDown className={cn("size-4 transition-transform duration-200", isClosed(group.label) && "-rotate-90")} aria-hidden />
+              </button>
             ) : null}
             {group.label && compact ? <div aria-hidden className="mx-3 mb-2 hidden border-t border-line/60 lg:block" /> : null}
-            <ul className="space-y-0.5">
+            <div id={`nav-group-${gi}`} className={cn("grid transition-[grid-template-rows] duration-200 ease-out", group.label && isClosed(group.label) && !compact ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
+            <ul inert={group.label !== null && isClosed(group.label) && !compact} className={cn("min-h-0 space-y-0.5 overflow-hidden transition-[visibility] duration-0", group.label !== null && isClosed(group.label) && !compact ? "invisible delay-200" : "visible delay-0")}>
               {group.slugs.map((slug) => {
                 const item = NAV_ITEMS.find((n) => n.slug === slug);
                 if (!item) return null;
@@ -98,6 +131,7 @@ export function Sidebar({
                 );
               })}
             </ul>
+            </div>
           </div>
         ))}
       </nav>
