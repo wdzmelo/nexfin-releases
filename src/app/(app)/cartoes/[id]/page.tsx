@@ -14,12 +14,13 @@ import { requireWorkspace } from "@/lib/auth/dal";
 import { getDb } from "@/server/db";
 import { listCards, listInvoicePurchases, listInvoices } from "@/server/finance/cards";
 import { listPayments } from "@/server/finance/transactions";
-import { formatDateBR, todayISO } from "@/lib/dates";
+import { formatDateBR } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { monthLabel, STATUS_LABELS } from "@/lib/labels";
 import { buyOnCard, payInvoice, removePayment, removeTx } from "@/features/finance/actions-tx";
 import { loadLookups } from "@/features/finance/options";
 import { paymentFields } from "@/features/finance/forms";
+import { TransactionDialog } from "@/features/finance/components/transaction-dialog";
 
 export const metadata: Metadata = { title: "Faturas do cartão" };
 
@@ -42,14 +43,7 @@ export default async function CardDetailPage({ params, searchParams }: { params:
     <>
       <PageHeader title={card.name} description={`Limite ${formatBRL(card.limit)} · usado ${formatBRL(card.committed)} · disponível ${formatBRL(card.available)} · fecha dia ${card.closingDay} e vence dia ${card.dueDay}`} />
       <div className="mb-4 flex flex-wrap gap-3">
-        <FormDialog title={`Nova compra em ${card.name}`} description="A compra entra na fatura conforme o dia de fechamento. Parcelas vão para as faturas seguintes." fields={[
-          { name: "description", label: "Descrição", type: "text", required: true },
-          { name: "amount", label: "Valor total (R$)", type: "money", required: true, half: true },
-          { name: "installments", label: "Parcelas", type: "number", defaultValue: "1", half: true, hint: "1 = à vista" },
-          { name: "competenceDate", label: "Data da compra", type: "date", required: true, defaultValue: todayISO(), half: true },
-          { name: "categoryId", label: "Categoria", type: "select", options: l.categoryOptions("expense"), half: true },
-          { name: "notes", label: "Observações", type: "textarea" },
-        ]} action={buyOnCard.bind(null, id)} triggerLabel="Nova compra" triggerIcon="plus" submitLabel="Lançar compra" />
+        <TransactionDialog mode="card" title={`Nova compra em ${card.name}`} cardName={card.name} triggerLabel="Nova compra" categories={l.categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind, parentId: c.parentId }))} accounts={[]} cards={[]} action={buyOnCard.bind(null, id)} submitLabel="Lançar compra" />
         <Button asChild variant="ghost"><Link href="/cartoes">Voltar aos cartões</Link></Button>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar faturas">

@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
-import { FormDialog } from "@/components/form/form-dialog";
 import { ConfirmAction } from "@/components/form/confirm-action";
 import { DateRangePicker } from "@/components/form/date-range-picker";
 import { getDb } from "@/server/db";
@@ -17,7 +16,9 @@ import { addDays, formatDateBR, todayISO } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { STATUS_LABELS } from "@/lib/labels";
 import { createTx, duplicateTx, editTx, removeTx, stopRecurrenceTx, toggleTxPaid } from "../actions-tx";
-import { editTransactionFields, newTransactionFields } from "../forms";
+import { reais } from "../forms";
+import { TransactionDialog } from "./transaction-dialog";
+import type { CategoryLite } from "@/components/form/category-picker";
 import { loadLookups } from "../options";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -63,6 +64,7 @@ export async function TransactionsView({
   const sumPlanned = rows.reduce((s, r) => s + r.open, 0);
   const sumAmount = rows.reduce((s, r) => s + r.amount, 0);
   const catOptions = lookups.categoryOptions(kind ?? "any");
+  const categoriesLite: CategoryLite[] = lookups.categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind, parentId: c.parentId }));
   const qs = (extra: Record<string, string>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && v && k !== "pagina") p.set(k, v);
@@ -75,12 +77,15 @@ export async function TransactionsView({
       <PageHeader title={title} description={description} />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <FormDialog
+        <TransactionDialog
+          mode="new"
+          kind={kind}
           title={kind === "income" ? "Nova receita" : kind === "expense" ? "Nova despesa" : "Novo lançamento"}
-          fields={newTransactionFields(lookups, ctx, kind)}
-          action={createTx}
           triggerLabel={kind === "income" ? "Nova receita" : kind === "expense" ? "Nova despesa" : "Novo lançamento"}
-          triggerIcon="plus"
+          categories={categoriesLite}
+          accounts={lookups.accountOptions}
+          cards={lookups.cardOptions}
+          action={createTx}
           submitLabel="Lançar"
         />
         <DateRangePicker from={one(sp.de)} to={one(sp.ate)} emptyLabel="Todo o período" />
@@ -140,7 +145,7 @@ export async function TransactionsView({
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <Row key={r.id} r={r} lookups={lookups} />
+                  <Row key={r.id} r={r} lookups={lookups} categories={categoriesLite} />
                 ))}
               </tbody>
             </Table>
@@ -171,7 +176,7 @@ function Summary({ label, value }: { label: string; value: string }) {
 
 type Lookups = Awaited<ReturnType<typeof loadLookups>>;
 
-function Row({ r, lookups }: { r: TxRow; lookups: Lookups }) {
+function Row({ r, lookups, categories }: { r: TxRow; lookups: Lookups; categories: CategoryLite[] }) {
   const st = STATUS_LABELS[r.status];
   const isCard = Boolean(r.cardId);
   const isDone = r.status === "paid" || r.status === "received";
@@ -197,7 +202,7 @@ function Row({ r, lookups }: { r: TxRow; lookups: Lookups }) {
           ) : (
             <ConfirmAction label={r.kind === "income" ? "Marcar como recebido" : "Marcar como pago"} icon="check" iconOnly={false} variant="secondary" title={r.kind === "income" ? "Marcar como recebido?" : "Marcar como pago?"} description={`O valor entra no saldo da conta ${r.accountName ? `“${r.accountName}” ` : ""}e nos relatórios de realizado, com a data de hoje. Você pode desmarcar depois.`} confirmLabel="Marcar" action={toggleTxPaid.bind(null, r.id, true)} />
           )}
-          <FormDialog title="Editar lançamento" fields={editTransactionFields(lookups, { kind: r.kind, description: r.description, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, competenceDate: r.competenceDate, dueDate: r.dueDate, notes: r.notes, isCard, paid: r.lastPaidOn !== null })} action={editTx.bind(null, r.id)} triggerLabel="Editar" triggerIcon="pencil" triggerVariant="ghost" iconOnly />
+          <TransactionDialog mode="edit" title="Editar lançamento" submitLabel="Salvar" categories={categories} accounts={lookups.accountOptionsAny} cards={[]} initial={{ kind: r.kind, description: r.description, amount: reais(r.amount), categoryId: r.categoryId ?? "", accountId: r.accountId ?? "", competenceDate: r.competenceDate, dueDate: r.dueDate, notes: r.notes ?? "", isCard, paid: r.lastPaidOn !== null }} action={editTx.bind(null, r.id)} triggerLabel="Editar" triggerIcon="pencil" triggerVariant="ghost" iconOnly />
           <ConfirmAction label="Duplicar" icon="copy" title="Duplicar lançamento?" description="Cria uma cópia com a data de hoje, sem parcelas ou recorrência." confirmLabel="Duplicar" action={duplicateTx.bind(null, r.id)} />
           {r.recurrenceRuleId ? <ConfirmAction label="Encerrar recorrência" icon="archive" title="Encerrar recorrência?" description="As ocorrências futuras (competência depois de hoje) serão excluídas. As passadas permanecem." confirmLabel="Encerrar" danger action={stopRecurrenceTx.bind(null, r.recurrenceRuleId)} /> : null}
           <ConfirmAction label="Excluir" icon="trash" title="Excluir lançamento?" description="O lançamento será apagado de vez e o valor deixa de contar no saldo e nos relatórios. Não dá para desfazer." confirmLabel="Excluir" danger action={removeTx.bind(null, r.id, "one")} />
